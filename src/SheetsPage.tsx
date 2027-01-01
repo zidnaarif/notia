@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import {
   applyImport, buildSheetsPayload, extractSpreadsheetId, getAccountConfig,
-  parseSheetsData, previewImport, SHEETS_SCOPE, SheetsApi, sheetsSummaryLine,
+  parseSheetsData, previewImport, DRIVE_FILE_SCOPE, SheetsApi, sheetsSummaryLine,
   withAccountConfig, withCurrentAccount,
 } from './sheets';
 import type { ImportPreview, ParsedSheets } from './sheets';
@@ -58,7 +58,7 @@ export default function SheetsPage({
       const res = await SocialLogin.login({
         provider: 'google',
         options: {
-          scopes: [SHEETS_SCOPE],
+          scopes: [DRIVE_FILE_SCOPE],
           style: 'standard',
           filterByAuthorizedAccounts: false,
           autoSelectEnabled: false,
@@ -73,7 +73,7 @@ export default function SheetsPage({
       const accessToken = result.accessToken?.token;
       const userEmail = result.profile?.email?.toLowerCase();
       if (!accessToken || !userEmail) {
-        throw new Error('Login Google tidak mengembalikan akses Sheets. Pastikan scope spreadsheets diizinkan dan coba lagi.');
+        throw new Error('Login Google tidak mengembalikan akses Drive. Pastikan izin drive.file disetujui dan coba lagi.');
       }
       setToken(accessToken);
       const { state: next, config: cfg, isNewAccount } = withCurrentAccount(state, userEmail);
@@ -311,8 +311,14 @@ export default function SheetsPage({
               </>
             )}
           </div>
+          <p className="muted">
+            Notia memakai izin <strong>drive.file</strong>: aplikasi hanya bisa
+            mengakses spreadsheet yang dibuat oleh Notia sendiri. Spreadsheet lama
+            buatan manual tidak bisa dibuka lewat tempel link — untuk itu buat
+            spreadsheet baru di Drive akun ini dengan tombol di atas.
+          </p>
           <label className="field" style={{ marginTop: 14 }}>
-            <span>Pakai spreadsheet yang sudah ada (link / ID)</span>
+            <span>Pakai spreadsheet buatan Notia yang sudah ada (link / ID)</span>
             <input
               placeholder="https://docs.google.com/spreadsheets/d/…"
               value={linkInput}
@@ -392,7 +398,9 @@ export default function SheetsPage({
           Login memakai akun Google kamu sendiri — email mana pun di perangkat
           bisa dipilih, dan spreadsheet dibuat di Drive akun yang sedang login.
           Konfigurasi tiap email tersimpan terpisah, jadi berganti akun tidak
-          mencampur data sinkron antar pengguna.
+          mencampur data sinkron antar pengguna. Izin yang diminta hanya
+          drive.file — Notia hanya mengakses file yang dibuatnya sendiri,
+          bukan seluruh Drive kamu.
         </p>
         <p className="muted">
           Platform saat ini: {Capacitor.isNativePlatform() ? 'Android (APK)' : 'Web'}.
