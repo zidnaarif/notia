@@ -41,12 +41,7 @@ p { margin: 6px 0; }
 /* Header & brand */
 .home-head { display: flex; justify-content: space-between; align-items: flex-start; }
 .brand { display: flex; gap: 12px; align-items: center; }
-.wordmark { font-size: 34px; font-weight: 800; letter-spacing: -.5px; line-height: 1; position: relative; }
-.wordmark-i { position: relative; }
-.wordmark-i::after {
-  content: ''; position: absolute; top: -2px; left: 50%; transform: translateX(-50%);
-  width: 8px; height: 8px; border-radius: 50%; background: var(--blue);
-}
+.wordmark-img { display: block; }
 .tagline { color: var(--muted); font-size: 13.5px; margin-top: 3px; }
 .tagline.light { color: var(--blue100); }
 .greeting { color: var(--muted); margin: 0; }
@@ -190,16 +185,9 @@ p { margin: 6px 0; }
 .home-head .tagline { display: none; }
 .home-head .brand svg { width: 41px; height: 40px; }
 .logo-img { display: block; }
-/* Kaki kiri logo navy: di tema gelap & kartu brand beri alas terang halus
-   agar bentuk N tetap terbaca utuh. */
-:root[data-theme='dark'] .logo-img,
-.brand-card .logo-img {
-  background: rgba(238, 247, 255, .94);
-  border-radius: 24%;
-  padding: 3px;
-  box-sizing: border-box;
-}
-.home-head .wordmark { font-size: 30px; }
+/* Logo gambar transparan langsung di atas latar (termasuk kartu brand
+   biru tua memakai varian terang dari kartu gelap acuan) — tanpa alas
+   kotak putih agar tidak nabrak warna background. */
 .page-head { align-items: center; }
 .page-head > div { min-width: 0; flex: 1; }
 .page-head .back-link { margin-bottom: 1px; font-size: 14px; }
