@@ -268,8 +268,8 @@ export default function App() {
               </div>
               <div className="saldo-amount">{hideSaldo ? 'Rp •••••••' : rp(totalSaldo)}</div>
               <div className="saldo-io">
-                <div><span className="io-label"><ArrowDown size={14} /> Pemasukan</span><strong>{hideSaldo ? '•••' : rp(mt.income)}</strong></div>
-                <div><span className="io-label"><ArrowUp size={14} /> Pengeluaran</span><strong>{hideSaldo ? '•••' : rp(mt.expense)}</strong></div>
+                <div><span className="io-label"><ArrowDown size={14} className="io-arrow-in" /> Pemasukan</span><strong>{hideSaldo ? '•••' : rp(mt.income)}</strong></div>
+                <div><span className="io-label"><ArrowUp size={14} className="io-arrow-out" /> Pengeluaran</span><strong>{hideSaldo ? '•••' : rp(mt.expense)}</strong></div>
               </div>
             </section>
 
@@ -980,7 +980,7 @@ function Settings({ state, update, setState, setToast, go, back }: {
       </div>
       <div className="brand-card">
         <NotiaLogo size={36} />
-        <div><Wordmark dark /><div className="tagline light">Notia v1.0.4 • Catat pemasukan &amp; pengeluaran harian</div></div>
+        <div><Wordmark dark /><div className="tagline light">Notia v1.0.5 • Catat pemasukan &amp; pengeluaran harian</div></div>
       </div>
       <p className="muted note">Scan nota bekerja di perangkat (OCR lokal). Sinkron Google Sheets bersifat opsional — login dengan akun Google mana pun lewat menu Google Sheets.</p>
     </>
