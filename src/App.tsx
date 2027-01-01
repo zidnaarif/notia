@@ -355,7 +355,7 @@ export default function App() {
               const { sheets: _sheets, ...rest } = state;
               void _sheets;
               await saveFile(`notia-cadangan-${todayISO()}.json`,
-                JSON.stringify({ ...rest, sheets: { clientId: '', accounts: {} } }, null, 2),
+                JSON.stringify({ ...rest, sheets: { accounts: {} } }, null, 2),
                 'application/json');
             }} />
         )}
@@ -881,7 +881,7 @@ function Settings({ state, update, setState, setToast, go, back }: {
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const exportJSON = async () => {
-    try { await saveFile(`notia-backup-${todayISO()}.json`, JSON.stringify({ ...state, sheets: { clientId: '', accounts: {} } }, null, 2), 'application/json'); setToast('Backup JSON dibuat.'); }
+    try { await saveFile(`notia-backup-${todayISO()}.json`, JSON.stringify({ ...state, sheets: { accounts: {} } }, null, 2), 'application/json'); setToast('Backup JSON dibuat.'); }
     catch { setToast('Backup dibatalkan/gagal.'); }
   };
   const exportCSV = async () => {
@@ -943,9 +943,9 @@ function Settings({ state, update, setState, setToast, go, back }: {
       </div>
       <div className="brand-card">
         <NotiaLogo size={36} />
-        <div><Wordmark dark /><div className="tagline light">Notia v1.0.1 • Catat pemasukan &amp; pengeluaran harian</div></div>
+        <div><Wordmark dark /><div className="tagline light">Notia v1.0.2 • Catat pemasukan &amp; pengeluaran harian</div></div>
       </div>
-      <p className="muted note">Scan nota bekerja di perangkat (OCR lokal). Sinkron Google Sheets bersifat opsional dan butuh Web Client ID — panduannya ada di menu Google Sheets.</p>
+      <p className="muted note">Scan nota bekerja di perangkat (OCR lokal). Sinkron Google Sheets bersifat opsional — login dengan akun Google mana pun lewat menu Google Sheets.</p>
     </>
   );
 }
