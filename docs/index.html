@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notia — Catat pemasukan &amp; pengeluaran harian</title>
+<meta name="description" content="Notia adalah aplikasi pencatat pemasukan dan pengeluaran harian dengan scan nota dan sinkron Google Sheets opsional.">
+<style>
+  :root{
+    --navy:#062A4A; --blue-dark:#0B5394; --blue:#1E88E5;
+    --blue-light:#64B5F6; --blue-pale:#BBDEFB; --bg:#EEF7FF;
+    --ink:#10283f; --muted:#4a6178; --card:#ffffff;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:Roboto,"Segoe UI",system-ui,-apple-system,Arial,sans-serif;
+    line-height:1.65;
+  }
+  .wrap{max-width:880px;margin:0 auto;padding:24px 20px 56px}
+  header{
+    background:linear-gradient(135deg,var(--navy),var(--blue-dark));
+    color:#fff;border-radius:24px;padding:36px 32px;margin-top:16px;
+  }
+  .lockup{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+  .lockup svg{height:72px;width:auto;flex:none}
+  .wordmark{font-size:52px;font-weight:800;line-height:1;letter-spacing:.5px}
+  .wordmark .dot{color:var(--blue-light)}
+  .tagline{font-size:19px;color:var(--blue-pale);margin-top:6px}
+  header p{color:#d8ecfd;max-width:640px;margin:20px 0 0}
+  h2{color:var(--navy);font-size:26px;margin:40px 0 12px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:16px}
+  .card{background:var(--card);border-radius:18px;padding:20px 22px;box-shadow:0 2px 10px rgba(6,42,74,.07)}
+  .card h3{margin:0 0 6px;color:var(--blue-dark);font-size:18px}
+  .card p{margin:0;color:var(--muted)}
+  .note{background:var(--card);border-left:6px solid var(--blue);border-radius:14px;padding:18px 22px;margin-top:16px}
+  .note p{margin:0;color:var(--muted)}
+  .note strong{color:var(--navy)}
+  a{color:var(--blue-dark);font-weight:600}
+  .links{display:flex;gap:14px;flex-wrap:wrap;margin-top:28px}
+  .btn{
+    display:inline-block;background:var(--blue);color:#fff;text-decoration:none;
+    padding:12px 22px;border-radius:999px;font-weight:700;
+  }
+  .btn.secondary{background:#fff;color:var(--blue-dark);border:2px solid var(--blue-pale)}
+  footer{margin-top:48px;color:var(--muted);font-size:14px;text-align:center}
+  @media (max-width:560px){
+    header{padding:28px 22px}
+    .wordmark{font-size:42px}
+    .lockup svg{height:58px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="lockup">
+      <svg viewBox="0 0 62 60" role="img" aria-label="Logo Notia" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="diag" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#1E88E5"/>
+            <stop offset="1" stop-color="#0B5394"/>
+          </linearGradient>
+          <linearGradient id="leg" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#1E88E5"/>
+            <stop offset="1" stop-color="#64B5F6"/>
+          </linearGradient>
+        </defs>
+        <path d="M14 0 L28 0 L48 36 L48 56 L44.5 60 L41 56 L37.5 60 L34 56 L34 38 Z" fill="url(#diag)"/>
+        <path d="M34 38 L48 56 L41 56 L34 46 Z" fill="#062A4A" opacity="0.35"/>
+        <path d="M46 0 L62 0 L62 56 L58.5 60 L55 56 L51.5 60 L48 56 L46 58 Z" fill="url(#leg)"/>
+        <path d="M4 0 L16 0 L16 56 L12.5 60 L9 56 L5.5 60 L2 56 L0 58 L0 4 Q0 0 4 0 Z" fill="#BBDEFB"/>
+      </svg>
+      <div>
+        <div class="wordmark">Not<span class="dot">i</span>a</div>
+        <div class="tagline">Catat pemasukan &amp; pengeluaran harian</div>
+      </div>
+    </div>
+    <p>Notia adalah aplikasi pencatat keuangan pribadi untuk Android. Catat uang masuk dan keluar setiap hari, pantau saldo semua akun, dan lihat ringkasan keuanganmu dengan jelas — datanya tersimpan di perangkatmu sendiri.</p>
+  </header>
+
+  <h2>Fitur utama</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>Pemasukan &amp; pengeluaran</h3>
+      <p>Catat pemasukan, pengeluaran, transfer antar akun, dan tabungan dengan kategori yang bisa kamu atur sendiri.</p>
+    </div>
+    <div class="card">
+      <h3>Akun &amp; saldo</h3>
+      <p>Kelola akun bank, e-wallet, tunai, tabungan, dan investasi, lengkap dengan total saldo keseluruhan.</p>
+    </div>
+    <div class="card">
+      <h3>Anggaran bulanan</h3>
+      <p>Pasang batas belanja per kategori dan terima peringatan saat pemakaian mencapai 80%, 90%, dan 100%.</p>
+    </div>
+    <div class="card">
+      <h3>Statistik &amp; wawasan</h3>
+      <p>Grafik arus kas, distribusi pengeluaran, pertumbuhan tabungan, serta ringkasan kesehatan keuangan.</p>
+    </div>
+    <div class="card">
+      <h3>Scan nota</h3>
+      <p>Foto nota belanja dan Notia membaca total, merchant, dan tanggalnya langsung di perangkat (OCR lokal), lalu kamu cek sebelum disimpan.</p>
+    </div>
+    <div class="card">
+      <h3>Cicilan, hutang &amp; berulang</h3>
+      <p>Catat cicilan, hutang/piutang dengan pembayaran sebagian, dan transaksi berulang seperti tagihan bulanan.</p>
+    </div>
+    <div class="card">
+      <h3>Sinkron Google Sheets (opsional)</h3>
+      <p>Login dengan akun Google mana pun dan data keuanganmu tersinkron ke spreadsheet di Google Drive milikmu sendiri. Tanpa diaktifkan, aplikasi tetap berfungsi penuh secara lokal.</p>
+    </div>
+    <div class="card">
+      <h3>Backup &amp; ekspor</h3>
+      <p>Unduh cadangan JSON dan ekspor transaksi ke CSV kapan pun, sepenuhnya dalam kendalimu.</p>
+    </div>
+  </div>
+
+  <h2>Izin Google yang diminta</h2>
+  <div class="note">
+    <p>Notia hanya meminta izin <strong>drive.file</strong> dari Google. Artinya, aplikasi <strong>hanya bisa mengakses spreadsheet yang dibuatnya sendiri</strong> di Google Drive pengguna — bukan seluruh isi Drive dan bukan spreadsheet lain milikmu. Sinkronisasi bersifat opsional dan hanya berjalan setelah kamu login serta mengaktifkannya sendiri. Detailnya ada di <a href="privacy.html">Kebijakan Privasi</a>.</p>
+  </div>
+
+  <div class="links">
+    <a class="btn" href="privacy.html">Kebijakan Privasi</a>
+    <a class="btn secondary" href="https://github.com/zidnaarif/notia">Kode sumber di GitHub</a>
+  </div>
+
+  <footer>Notia — Catat pemasukan &amp; pengeluaran harian</footer>
+</div>
+</body>
+</html>
