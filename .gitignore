@@ -37,6 +37,9 @@ android/keystore.properties
 # Logo gambar hasil potongan acuan (npm run assets:logo) & aset Android
 # hasil generate darinya (npm run assets:android)
 public/logo-notia.png
+public/logo-notia-light.png
+public/wordmark-notia.png
+public/wordmark-notia-light.png
 assets/logo-notia.png
 assets/icon.png
 android/app/src/main/res/mipmap-*/ic_launcher*.png
