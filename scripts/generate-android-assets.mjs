@@ -49,14 +49,15 @@ async function iconCanvas(size, logoWidthRatio, background) {
 }
 
 // --- Ikon utama 1024x1024 (sumber untuk store / keperluan lain) ---
-await writePng(path.join(root, 'assets/icon.png'), await iconCanvas(1024, 0.72, BG));
+await writePng(path.join(root, 'assets/icon.png'), await iconCanvas(1024, 0.58, BG));
 
 // --- Ikon launcher per densitas ---
 const densities = { mdpi: 48, hdpi: 72, xhdpi: 96, xxhdpi: 144, xxxhdpi: 192 };
 for (const [density, size] of Object.entries(densities)) {
   const folder = path.join(resDir, `mipmap-${density}`);
-  // Legacy: logo 72% lebar kanvas di atas latar biru sangat muda.
-  const iconPng = await (await iconCanvas(size, 0.72, BG)).png().toBuffer();
+  // Legacy: logo 58% lebar kanvas di atas latar biru sangat muda,
+  // agar tidak mepet border ikon.
+  const iconPng = await (await iconCanvas(size, 0.58, BG)).png().toBuffer();
   await writePng(path.join(folder, 'ic_launcher.png'), sharp(iconPng));
 
   // Varian round: ikon yang sama dipotong lingkaran.
@@ -68,12 +69,14 @@ for (const [density, size] of Object.entries(densities)) {
     sharp(iconPng).composite([{ input: circle, blend: 'dest-in' }]),
   );
 
-  // Foreground adaptif: kanvas 108dp transparan, logo 56% lebar kanvas
-  // agar utuh di dalam zona aman mask lingkaran/squircle (66dp tengah).
+  // Foreground adaptif: kanvas 108dp transparan, tetapi mask launcher
+  // hanya menampilkan viewport 72dp di tengah, jadi logo dibuat
+  // 0,58 x 72/108 = 38,7% lebar kanvas agar hasil tampil di mask
+  // juga ≈58% (sama seperti legacy) dan utuh di zona aman 66dp.
   const fgSize = Math.round((size * 108) / 48);
   await writePng(
     path.join(folder, 'ic_launcher_foreground.png'),
-    await iconCanvas(fgSize, 0.56, { r: 0, g: 0, b: 0, alpha: 0 }),
+    await iconCanvas(fgSize, 0.387, { r: 0, g: 0, b: 0, alpha: 0 }),
   );
 }
 
@@ -92,7 +95,7 @@ const splashes = {
   'drawable-land-xxxhdpi': [1920, 1280],
 };
 for (const [folder, [width, height]] of Object.entries(splashes)) {
-  const logoWidth = Math.round(Math.min(width, height) * 0.36);
+  const logoWidth = Math.round(Math.min(width, height) * 0.29);
   const logo = await sharp(logoPath).resize({ width: logoWidth }).png().toBuffer();
   const meta = await sharp(logo).metadata();
   await writePng(
