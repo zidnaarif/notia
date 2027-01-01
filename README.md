@@ -71,7 +71,7 @@ core dari paket npm `tesseract.js` / `tesseract.js-core`, lalu mengunduh data
 bahasa dari repositori `tesseract-ocr/tessdata_fast` ke `public/tesseract/`
 (ter-gitignore). Setelah itu OCR berjalan sepenuhnya di perangkat.
 
-Font default aplikasi adalah **Poppins** (bobot 400, 500, 600, 700, 800)
+Font default aplikasi adalah **Roboto** (bobot 400, 500, 700; bobot 600 memakai 500 dan 800 memakai 700)
 yang dibundel lokal agar berjalan offline. File woff2-nya tidak di-commit;
 siapkan sebelum build web/APK:
 
