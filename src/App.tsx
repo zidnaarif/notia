@@ -943,7 +943,7 @@ function Settings({ state, update, setState, setToast, go, back }: {
       </div>
       <div className="brand-card">
         <NotiaLogo size={36} />
-        <div><Wordmark dark /><div className="tagline light">Notia v1.0.2 • Catat pemasukan &amp; pengeluaran harian</div></div>
+        <div><Wordmark dark /><div className="tagline light">Notia v1.0.3 • Catat pemasukan &amp; pengeluaran harian</div></div>
       </div>
       <p className="muted note">Scan nota bekerja di perangkat (OCR lokal). Sinkron Google Sheets bersifat opsional — login dengan akun Google mana pun lewat menu Google Sheets.</p>
     </>
