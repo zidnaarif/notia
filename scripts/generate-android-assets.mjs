@@ -1,38 +1,33 @@
-// Menghasilkan semua PNG ikon & splash Android dari sumber vektor teks:
-//   assets/icon.svg   -> assets/icon.png + mipmap ic_launcher{,_round,_foreground}
-//   assets/splash.svg -> drawable{,-port-*,-land-*}/splash.png
+// Menghasilkan semua PNG ikon & splash Android dari GAMBAR logo resmi
+// hasil potongan acuan Konsep 1 (assets/logo-notia.png, dibuat oleh
+// `npm run assets:logo` — lihat scripts/crop-logo.mjs), bukan gambar
+// ulang SVG, agar ikon launcher persis logo resmi:
+//   assets/logo-notia.png -> assets/icon.png (1024)
+//                         -> mipmap ic_launcher{,_round,_foreground}
+//                         -> drawable{,-port-*,-land-*}/splash.png
 //
 // PNG hasil generate tidak perlu di-commit (lihat .gitignore); jalankan
-// `npm run assets:android` setelah clone bersih, sebelum build APK.
-import { mkdir, readFile } from 'node:fs/promises';
+// `npm run assets:logo` lalu `npm run assets:android` sebelum build APK.
+import { access, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const resDir = path.join(root, 'android/app/src/main/res');
+const logoPath = path.join(root, 'assets/logo-notia.png');
+// Latar ikon/splash: biru sangat muda agar kaki navy logo terbaca.
 const BG = { r: 0xee, g: 0xf7, b: 0xff, alpha: 1 };
 
-const iconSvg = await readFile(path.join(root, 'assets/icon.svg'));
-const splashSvg = await readFile(path.join(root, 'assets/splash.svg'));
-
-// Varian foreground adaptif: ikon yang sama tanpa latar, dengan padding
-// lebih besar (logo menempati 52% lebar kanvas, sama seperti PNG lama).
-// Caranya: buang <rect id="background"> lalu lebarkan viewBox-nya.
-const foregroundSvg = Buffer.from(
-  iconSvg
-    .toString('utf8')
-    .replace(/<rect id="background"[^>]*\/>/, '')
-    .replace('viewBox="0 0 1024 1024"', 'viewBox="-157.2 -157.2 1338.4 1338.4"'),
-);
-
-// Varian launcher: padding lebih kecil (13%) daripada ikon 1024 (16%),
-// sama seperti PNG launcher sebelumnya — dicapai dengan memotong viewBox.
-const launcherSvg = Buffer.from(
-  iconSvg
-    .toString('utf8')
-    .replace('viewBox="0 0 1024 1024"', 'viewBox="41.5 41.5 940.9 940.9"'),
-);
+try {
+  await access(logoPath);
+} catch {
+  console.error(
+    'assets/logo-notia.png belum ada. Buat dulu dari gambar acuan:\n'
+    + '  npm run assets:logo -- /path/ke/gambar-acuan.webp',
+  );
+  process.exit(1);
+}
 
 async function writePng(file, pipeline) {
   await mkdir(path.dirname(file), { recursive: true });
@@ -40,20 +35,28 @@ async function writePng(file, pipeline) {
   console.log('generated', path.relative(root, file));
 }
 
+/** Logo terpusat di kanvas persegi; logoWidthRatio = lebar logo / kanvas. */
+async function iconCanvas(size, logoWidthRatio, background) {
+  const logoWidth = Math.round(size * logoWidthRatio);
+  const logo = await sharp(logoPath).resize({ width: logoWidth }).png().toBuffer();
+  const meta = await sharp(logo).metadata();
+  return sharp({ create: { width: size, height: size, channels: 4, background } })
+    .composite([{
+      input: logo,
+      left: Math.round((size - meta.width) / 2),
+      top: Math.round((size - meta.height) / 2),
+    }]);
+}
+
 // --- Ikon utama 1024x1024 (sumber untuk store / keperluan lain) ---
-await writePng(
-  path.join(root, 'assets/icon.png'),
-  sharp(iconSvg, { density: 288 }).resize(1024, 1024),
-);
+await writePng(path.join(root, 'assets/icon.png'), await iconCanvas(1024, 0.72, BG));
 
 // --- Ikon launcher per densitas ---
 const densities = { mdpi: 48, hdpi: 72, xhdpi: 96, xxhdpi: 144, xxxhdpi: 192 };
 for (const [density, size] of Object.entries(densities)) {
   const folder = path.join(resDir, `mipmap-${density}`);
-  const iconPng = await sharp(launcherSvg, { density: 288 })
-    .resize(size, size)
-    .png()
-    .toBuffer();
+  // Legacy: logo 72% lebar kanvas di atas latar biru sangat muda.
+  const iconPng = await (await iconCanvas(size, 0.72, BG)).png().toBuffer();
   await writePng(path.join(folder, 'ic_launcher.png'), sharp(iconPng));
 
   // Varian round: ikon yang sama dipotong lingkaran.
@@ -65,16 +68,16 @@ for (const [density, size] of Object.entries(densities)) {
     sharp(iconPng).composite([{ input: circle, blend: 'dest-in' }]),
   );
 
-  // Foreground ikon adaptif: kanvas 108dp (2,25x ukuran launcher).
+  // Foreground adaptif: kanvas 108dp transparan, logo 56% lebar kanvas
+  // agar utuh di dalam zona aman mask lingkaran/squircle (66dp tengah).
   const fgSize = Math.round((size * 108) / 48);
   await writePng(
     path.join(folder, 'ic_launcher_foreground.png'),
-    sharp(foregroundSvg, { density: 288 }).resize(fgSize, fgSize),
+    await iconCanvas(fgSize, 0.56, { r: 0, g: 0, b: 0, alpha: 0 }),
   );
 }
 
-// --- Splash: logo di tengah latar #EEF7FF, lebar artwork logo (54 dari
-// viewBox 62) = 1/4 sisi terpendek, sama seperti splash sebelumnya ---
+// --- Splash: logo gambar acuan di tengah latar #EEF7FF ---
 const splashes = {
   drawable: [480, 320],
   'drawable-port-mdpi': [320, 480],
@@ -89,24 +92,17 @@ const splashes = {
   'drawable-land-xxxhdpi': [1920, 1280],
 };
 for (const [folder, [width, height]] of Object.entries(splashes)) {
-  const logoWidth = Math.round((Math.min(width, height) / 4) * (62 / 54));
-  const logoHeight = Math.round((logoWidth * 60) / 62);
-  const logo = await sharp(splashSvg, { density: 288 })
-    .resize(logoWidth, logoHeight)
-    .png()
-    .toBuffer();
+  const logoWidth = Math.round(Math.min(width, height) * 0.36);
+  const logo = await sharp(logoPath).resize({ width: logoWidth }).png().toBuffer();
+  const meta = await sharp(logo).metadata();
   await writePng(
     path.join(resDir, folder, 'splash.png'),
-    sharp({
-      create: { width, height, channels: 4, background: BG },
-    }).composite([
-      {
-        input: logo,
-        left: Math.round((width - logoWidth) / 2),
-        top: Math.round((height - logoHeight) / 2),
-      },
-    ]),
+    sharp({ create: { width, height, channels: 4, background: BG } }).composite([{
+      input: logo,
+      left: Math.round((width - meta.width) / 2),
+      top: Math.round((height - meta.height) / 2),
+    }]),
   );
 }
 
-console.log('Selesai: ikon & splash Android dihasilkan dari assets/*.svg');
+console.log('Selesai: ikon & splash Android dihasilkan dari assets/logo-notia.png (gambar acuan)');
