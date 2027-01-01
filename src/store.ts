@@ -134,13 +134,250 @@ export function budgetUsed(state: NotiaState, categoryId: string): number {
     .reduce((s, t) => s + t.amount, 0);
 }
 
+// ---------- Normalisasi impor backup (format APK & Notia Space/web) ----------
+// Backup dari Notia Space memakai skema berbeda dari APK:
+//   accounts   { kind: 'bank'|'ewallet'|..., initialBalance }
+//   categories { type: 'income'|'expense', sortOrder }
+//   transactions { type: 'income'|'expense'|..., category: '<nama>', title }
+//   budgets    { category: '<nama>' }, googleSheets, notificationReads
+// sedangkan APK memakai type/initial, kind/order, categoryId, note.
+// normalizeImportedState memetakan keduanya ke skema APK dan memvalidasi
+// semua angka (invalid -> 0) agar tidak ada NaN yang lolos ke state.
+type Raw = Record<string, unknown>;
+const asRaw = (v: unknown): Raw => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Raw) : {});
+const asArr = (v: unknown): Raw[] => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object').map(asRaw) : []);
+const asStr = (v: unknown): string => (typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
+
+/** Angka aman: number finite apa adanya; string format Indonesia
+ *  ("Rp1.000.000", "1.000.000,50", "1000000") diurai; selain itu 0. */
+export function safeNum(v: unknown): number {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+  if (typeof v !== 'string') return 0;
+  let s = v.trim().replace(/rp/i, '').replace(/[\s_]/g, '');
+  if (!s) return 0;
+  const neg = s.startsWith('-');
+  s = s.replace(/[^0-9.,]/g, '');
+  if (!s) return 0;
+  if (s.includes(',') && s.includes('.')) s = s.replace(/\./g, '').replace(',', '.');
+  else if (s.includes(',')) s = s.replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  const n = Number(s);
+  return Number.isFinite(n) ? (neg ? -n : n) : 0;
+}
+
+const safeDate = (v: unknown): string => {
+  const s = asStr(v).trim();
+  const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+  const dmy = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/);
+  if (dmy) return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+  return todayISO();
+};
+
+function mapAccountType(v: unknown): AccountType {
+  const s = asStr(v).trim().toLowerCase().replace(/[\s_-]+/g, '');
+  if (s === 'ewallet' || s === 'wallet' || s === 'dompetdigital') return 'E-Wallet';
+  if (s === 'cash' || s === 'tunai' || s === 'dompet') return 'Tunai';
+  if (s === 'saving' || s === 'savings' || s === 'tabungan') return 'Tabungan';
+  if (s === 'investment' || s === 'investasi') return 'Investasi';
+  return 'Bank'; // 'bank' dan nilai tak dikenal
+}
+
+const mapKind = (v: unknown): 'in' | 'out' =>
+  ['in', 'income', 'pemasukan'].includes(asStr(v).trim().toLowerCase()) ? 'in' : 'out';
+
+function mapTxType(v: unknown): TxType {
+  const s = asStr(v).trim().toLowerCase();
+  if (s === 'in' || s === 'income' || s === 'pemasukan') return 'in';
+  if (s === 'transfer') return 'transfer';
+  if (s === 'saving' || s === 'savings' || s === 'tabungan') return 'saving';
+  return 'out'; // 'out' | 'expense' | 'pengeluaran' | tak dikenal
+}
+
+function normalizeSheetsConfig(v: unknown): SheetsConfig {
+  const raw = asRaw(v);
+  const accounts: Record<string, SheetsAccountConfig> = {};
+  for (const [key, val] of Object.entries(asRaw(raw.accounts))) {
+    const a = asRaw(val);
+    const email = (asStr(a.email) || key).trim().toLowerCase();
+    if (!email) continue;
+    accounts[email] = {
+      email,
+      spreadsheetId: asStr(a.spreadsheetId) || undefined,
+      spreadsheetTitle: asStr(a.spreadsheetTitle) || undefined,
+      enabled: a.enabled === true,
+      lastSyncAt: asStr(a.lastSyncAt) || undefined,
+      lastStatus: a.lastStatus === 'success' || a.lastStatus === 'error' ? a.lastStatus : undefined,
+      lastError: asStr(a.lastError) || undefined,
+    };
+  }
+  const currentEmail = asStr(raw.currentEmail).trim().toLowerCase();
+  return { currentEmail: currentEmail || undefined, accounts };
+}
+
+/**
+ * Ubah JSON backup format apa pun (APK sendiri atau Notia Space/web)
+ * menjadi NotiaState yang valid. Mengembalikan null bila struktur dasarnya
+ * bukan backup Notia. Konfigurasi googleSheets dari Space TIDAK dibawa;
+ * hanya konfigurasi sinkron format APK (per email, tanpa token) yang
+ * dipertahankan — pemanggil impor sebaiknya menimpanya dengan konfigurasi
+ * perangkat saat ini.
+ */
+export function normalizeImportedState(input: unknown): NotiaState | null {
+  const raw = asRaw(input);
+  if (!Array.isArray(raw.accounts) || !Array.isArray(raw.transactions)) return null;
+  const base = defaultState();
+
+  const usedIds = new Set<string>();
+  const idOf = (v: unknown): string => {
+    let id = asStr(v).trim();
+    if (!id || usedIds.has(id)) id = uid();
+    usedIds.add(id);
+    return id;
+  };
+
+  const accounts: Account[] = asArr(raw.accounts).map((a) => ({
+    id: idOf(a.id),
+    name: asStr(a.name).trim() || 'Akun',
+    type: mapAccountType(a.type ?? a.kind),
+    initial: safeNum(a.initial ?? a.initialBalance ?? a.balance ?? a.saldoAwal),
+  }));
+  const accountIds = new Set(accounts.map((a) => a.id));
+  const accountIdOf = (v: unknown): string => {
+    const id = asStr(v).trim();
+    return accountIds.has(id) ? id : (accounts[0]?.id ?? '');
+  };
+
+  const rawCats = asArr(raw.categories);
+  const categories: Category[] = (rawCats.length ? rawCats : (base.categories as unknown as Raw[])).map((c, i) => ({
+    id: idOf(c.id),
+    name: asStr(c.name).trim() || 'Lainnya',
+    kind: mapKind(c.kind ?? c.type),
+    order: Number.isFinite(safeNum(c.order ?? c.sortOrder)) && (c.order ?? c.sortOrder) !== undefined
+      ? safeNum(c.order ?? c.sortOrder) : i,
+  }));
+  const categoryById = new Map(categories.map((c) => [c.id, c]));
+  /** Cari kategori dari categoryId (APK) atau nama kategori (Space);
+   *  bila nama tidak ketemu, buat kategori baru sesuai jenis transaksi. */
+  const resolveCategory = (idVal: unknown, nameVal: unknown, kind: 'in' | 'out'): string | undefined => {
+    const byId = categoryById.get(asStr(idVal).trim());
+    if (byId) return byId.id;
+    const name = asStr(nameVal).trim();
+    if (!name) return undefined;
+    const lower = name.toLowerCase();
+    const found = categories.find((c) => c.kind === kind && c.name.toLowerCase() === lower)
+      ?? categories.find((c) => c.name.toLowerCase() === lower);
+    if (found) return found.id;
+    const created: Category = {
+      id: idOf(undefined), name, kind,
+      order: categories.filter((c) => c.kind === kind).length,
+    };
+    categories.push(created);
+    categoryById.set(created.id, created);
+    return created.id;
+  };
+
+  const transactions: Tx[] = asArr(raw.transactions).map((t) => {
+    const type = mapTxType(t.type);
+    const title = asStr(t.title).trim();
+    const note = asStr(t.note).trim();
+    const mergedNote = title && note && title !== note ? `${title} — ${note}` : (note || title);
+    const toId = asStr(t.toAccountId ?? t.toAccount ?? t.destinationAccountId).trim();
+    const receiptRaw = asRaw(t.receipt);
+    const receiptUrl = asStr(t.receiptUrl).trim();
+    const receipt = asStr(receiptRaw.image)
+      ? {
+          image: asStr(receiptRaw.image),
+          merchant: asStr(receiptRaw.merchant) || undefined,
+          payment: asStr(receiptRaw.payment) || undefined,
+          items: Array.isArray(receiptRaw.items)
+            ? asArr(receiptRaw.items).map((it) => ({ name: asStr(it.name), amount: safeNum(it.amount) }))
+            : undefined,
+        }
+      : receiptUrl ? { image: receiptUrl } : undefined;
+    return {
+      id: idOf(t.id),
+      type,
+      amount: Math.abs(safeNum(t.amount ?? t.nominal)),
+      categoryId: type === 'in' || type === 'out'
+        ? resolveCategory(t.categoryId, t.category ?? t.categoryName, type)
+        : undefined,
+      accountId: accountIdOf(t.accountId ?? t.account),
+      toAccountId: accountIds.has(toId) ? toId : undefined,
+      date: safeDate(t.date ?? t.tanggal),
+      note: mergedNote,
+      receipt,
+    };
+  });
+
+  const budgets: Budget[] = asArr(raw.budgets)
+    .map((b) => ({
+      id: idOf(b.id),
+      categoryId: resolveCategory(b.categoryId, b.category ?? b.categoryName, 'out') ?? '',
+      amount: Math.abs(safeNum(b.amount ?? b.limit ?? b.nominal)),
+    }))
+    .filter((b) => b.categoryId);
+
+  const liabilities: Liability[] = asArr(raw.liabilities).map((l) => ({
+    id: idOf(l.id),
+    name: (asStr(l.name) || asStr(l.title)).trim() || 'Cicilan',
+    total: Math.abs(safeNum(l.total ?? l.totalAmount ?? l.amount ?? l.principal)),
+    paid: Math.abs(safeNum(l.paid ?? l.paidAmount)),
+    dueDate: safeDate(l.dueDate ?? l.nextDueDate ?? l.due),
+  }));
+
+  const debts: Debt[] = asArr(raw.debts).map((d) => {
+    const k = asStr(d.kind ?? d.type ?? d.direction).trim().toLowerCase();
+    return {
+      id: idOf(d.id),
+      name: (asStr(d.name) || asStr(d.title) || asStr(d.person)).trim() || 'Hutang/Piutang',
+      kind: (k === 'piutang' || k === 'receivable' || k === 'lent' ? 'piutang' : 'hutang') as Debt['kind'],
+      total: Math.abs(safeNum(d.total ?? d.totalAmount ?? d.amount)),
+      paid: Math.abs(safeNum(d.paid ?? d.paidAmount)),
+      dueDate: safeDate(d.dueDate ?? d.nextDueDate ?? d.due),
+    };
+  });
+
+  const recurring: Recurring[] = asArr(raw.recurring).map((r) => {
+    const type = mapKind(r.type ?? r.kind);
+    const f = asStr(r.freq ?? r.frequency).trim().toLowerCase();
+    return {
+      id: idOf(r.id),
+      name: (asStr(r.name) || asStr(r.title)).trim() || 'Berulang',
+      type,
+      amount: Math.abs(safeNum(r.amount ?? r.nominal)),
+      categoryId: resolveCategory(r.categoryId, r.category ?? r.categoryName, type),
+      accountId: accountIdOf(r.accountId ?? r.account),
+      freq: (f === 'harian' || f === 'daily' ? 'harian'
+        : f === 'mingguan' || f === 'weekly' ? 'mingguan' : 'bulanan') as Recurring['freq'],
+      nextDate: safeDate(r.nextDate ?? r.nextDueDate ?? r.startDate ?? r.date),
+    };
+  });
+
+  const readRaw = raw.readNotifs ?? raw.notificationReads;
+  const readNotifs = Array.isArray(readRaw)
+    ? readRaw.map(asStr).filter(Boolean)
+    : Object.entries(asRaw(readRaw)).filter(([, v]) => v).map(([k]) => k);
+
+  return {
+    accounts, categories, transactions, budgets, liabilities, debts, recurring,
+    dark: raw.dark === true,
+    readNotifs,
+    sample: raw.sample === true,
+    // googleSheets (Space) sengaja tidak dibawa; hanya format APK yang lolos.
+    sheets: normalizeSheetsConfig(raw.sheets),
+  };
+}
+
 const KEY = 'notia-v1';
 export function loadState(): NotiaState {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as NotiaState;
-      if (parsed && Array.isArray(parsed.accounts) && Array.isArray(parsed.categories)) return { ...defaultState(), ...parsed };
+      // Normalisasi juga saat memuat: state lama yang terlanjur berisi
+      // format Space / angka rusak ikut terperbaiki, bukan NaN selamanya.
+      const normalized = normalizeImportedState(JSON.parse(raw));
+      if (normalized) return normalized;
     }
   } catch { /* abaikan */ }
   return defaultState();
