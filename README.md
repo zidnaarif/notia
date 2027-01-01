@@ -21,23 +21,30 @@ menjadi aplikasi Android. Data tersimpan **lokal di perangkat**
 
 - **Beranda** — total saldo keseluruhan (bisa disembunyikan), pemasukan &
   pengeluaran bulan berjalan, aksi cepat, ringkasan per periode
-  (harian/mingguan/bulanan/kuartalan), grafik pemasukan vs pengeluaran
-  mingguan, wawasan keuangan, transaksi terbaru, dan lonceng notifikasi
+  (harian/mingguan/bulanan/kuartalan/rentang tanggal) yang menggerakkan
+  grafik pemasukan vs pengeluaran (data, label sumbu, dan nilai Maks
+  mengikuti periode terpilih), wawasan keuangan, transaksi terbaru, dan lonceng notifikasi
   berisi summary singkat + peringatan anggaran 80/90/100%, arus kas negatif,
   dan jatuh tempo.
 - **Transaksi** — pemasukan, pengeluaran, transfer antar akun, dan tabungan;
   tambah/ubah/hapus/duplikasi; nominal terformat ribuan; saldo akun selalu
   konsisten.
 - **Akun** — bank, e-wallet, tunai, tabungan, investasi, lengkap dengan
-  saldo awal.
+  saldo awal; ikon vektor berbeda per jenis akun (gedung bank, dompet
+  digital, uang kertas, celengan, grafik naik) di daftar akun, pilihan
+  akun pada form, dan distribusi saldo. Nominal saldo selalu satu baris
+  dan tombol Ubah/Hapus berborder jelas.
 - **Kategori** — bisa ditambah, diubah, dihapus, dan diurutkan dari
   Pengaturan (tab pemasukan/pengeluaran terpisah). Menghapus kategori yang
   masih dipakai akan memindahkan catatannya ke kategori lain.
 - **Anggaran bulanan** per kategori dengan peringatan 80/90/100%.
 - **Cicilan & liabilitas**, **hutang & piutang** (pembayaran sebagian),
   dan **transaksi berulang** yang bisa diterapkan.
-- **Statistik** — pemasukan vs pengeluaran, distribusi pengeluaran per
-  kategori, distribusi saldo akun, tabungan/investasi, hutang/cicilan.
+- **Statistik** — pilihan periode yang sama (harian/mingguan/bulanan/
+  kuartalan/rentang) di bagian atas; keenam grafik mengikuti periode
+  terpilih: pemasukan vs pengeluaran, distribusi pengeluaran & pemasukan
+  per kategori, distribusi saldo akun per akhir periode,
+  tabungan/investasi, dan progres hutang/cicilan.
 - **Riwayat** — cari dan filter jenis/kategori/akun/rentang tanggal.
 - **Scan Nota** — foto nota dari kamera/galeri, OCR **di perangkat**
   (Tesseract.js, bahasa Indonesia + Inggris, tanpa internet/CDN saat
@@ -47,13 +54,20 @@ menjadi aplikasi Android. Data tersimpan **lokal di perangkat**
   dilihat dari riwayat. Ada peringatan duplikat dan gagal baca.
 - **Google Sheets (opsional, multi-pengguna)** — login Google selalu
   menampilkan pemilih akun, jadi email mana pun di perangkat bisa dipakai;
-  ada tombol Ganti Akun dan Keluar. Konfigurasi sinkron disimpan per email,
+  ada tombol Ganti Akun dan Keluar. Setelah login, koneksi bertahan antar
+  buka-tutup aplikasi: saat aplikasi dibuka lagi, sesi Google disambungkan
+  ulang otomatis tanpa pemilih akun (status "Menyambungkan ulang…" di
+  halaman Google Sheets) dan perubahan yang tertunda langsung terkirim;
+  menekan Keluar memutus permanen sampai login manual lagi. Konfigurasi sinkron disimpan per email,
   spreadsheet dibuat di Drive akun yang sedang login, sinkron otomatis
   aplikasi → Sheets, plus tarik data Sheets → aplikasi dengan pratinjau dan
   mode Gabungkan / Ganti Semua. Tanpa diaktifkan, aplikasi dan backup JSON
   tetap jalan penuh.
 - **Pengaturan** — mode gelap/terang, kelola kategori, Google Sheets,
-  backup/restore JSON, ekspor CSV, hapus semua data.
+  backup/restore JSON, ekspor CSV, hapus semua data. Restore menerima
+  backup APK sendiri maupun ekspor Notia Space (web) — skemanya dipetakan
+  otomatis dan angka yang rusak menjadi 0, bukan NaN; konfigurasi sinkron
+  Google Sheets perangkat tidak ikut tertimpa file backup.
 - Mulai dari kosong dengan panduan tambah akun pertama, plus opsi data
   contoh yang bisa dihapus.
 
@@ -157,7 +171,21 @@ ini dan menawarkan membuat spreadsheet baru. Mengintegrasikan Google Picker
 agar pengguna bisa memilih spreadsheet lama secara eksplisit adalah
 pengembangan berikutnya (membutuhkan konfigurasi tambahan).
 
-Token akses hanya dipakai selama sesi; tidak disimpan di backup JSON atau log.
+Token akses hanya hidup di memori aplikasi; tidak disimpan di state,
+backup JSON, atau log. Agar koneksi tidak reset tiap aplikasi ditutup,
+sesi Google disimpan plugin login (`@capgo/capacitor-social-login`) di
+penyimpanan privat perangkat (SharedPreferences `MODE_PRIVATE` milik
+aplikasi — tidak ada penyimpanan aman terenkripsi terpisah di stack ini)
+dan disambungkan ulang senyap saat aplikasi dibuka: token tersimpan
+dipakai bila masih berlaku, selain itu `refresh()` Credential Manager
+hanya menawarkan akun yang sudah pernah mengizinkan aplikasi ini
+(filter akun terotorisasi + auto-select) untuk mengambil access token
+baru scope `drive.file`. Penyambungan hanya berjalan bila email
+tersimpan (pengguna belum Keluar); Keluar menghapus sesi plugin dan
+email tersimpan, jadi tidak ada penyambungan otomatis setelahnya. Bila
+penyambungan ulang gagal (izin dicabut, offline, akun berbeda), halaman
+Google Sheets menampilkan pesan jujur dan tombol Login tetap tersedia;
+data lokal tidak berubah.
 
 ## Menjalankan versi web (pengembangan)
 
@@ -185,25 +213,43 @@ npm install
 npm run android:apk
 ```
 
-`android:apk` menjalankan berurutan: siapkan aset OCR, generate ikon & splash, build web,
+`android:apk` menjalankan berurutan: potong logo dari gambar acuan,
+siapkan aset OCR, generate ikon & splash, build web,
 `cap sync android`, lalu `./gradlew assembleDebug`.
 
-### Ikon & splash dari sumber vektor
+### Logo gambar acuan, ikon & splash
 
-Repo ini hanya menyimpan sumber vektor teksnya — `assets/icon.svg`
-(logo N bergerigi nota Sky Blue di atas `#EEF7FF`) dan `assets/splash.svg`
-(artwork logo untuk splash). Semua PNG ikon launcher (semua densitas,
-termasuk varian round dan foreground adaptif), PNG splash
+Logo Notia di aplikasi dan ikon launcher memakai **gambar hasil potongan
+gambar acuan resmi Konsep 1**, bukan gambar ulang SVG, agar persis acuan.
+Script `scripts/crop-logo.mjs` mendeteksi ikon N besar di bagian atas
+gambar acuan, memotongnya, dan membuat latar transparan dengan alpha
+matting terhadap warna latar pucat acuan (termasuk decontaminasi tepi
+agar tidak ada halo biru muda):
+
+```bash
+npm run assets:logo -- /path/ke/gambar-acuan.webp
+# atau: NOTIA_LOGO_REFERENCE=/path/ke/gambar-acuan.webp npm run assets:logo
+```
+
+Hasilnya `public/logo-notia.png` (dipakai header Beranda & kartu brand;
+di tema gelap/kartu brand diberi alas terang halus agar kaki navy tetap
+terbaca) dan `assets/logo-notia.png` (sumber ikon/splash). Keduanya
+biner hasil generate dan tidak di-commit. Tanpa argumen, script mencari
+`assets/logo-reference.webp` lalu salinan acuan di
+`~/workspace/user/media_library/image/…b222782a….webp`.
+
+Semua PNG ikon launcher (semua densitas, termasuk varian round dan
+foreground adaptif dengan logo 56% lebar kanvas agar utuh di zona aman
+mask lingkaran/squircle, latar `#EEF7FF`), PNG splash
 (portrait/landscape semua densitas), dan `assets/icon.png` 1024×1024
-**dihasilkan** dari kedua SVG itu dan tidak di-commit:
+**dihasilkan** dari gambar logo itu dan tidak di-commit:
 
 ```bash
 npm run assets:android
 ```
 
 Perintah itu menjalankan `scripts/generate-android-assets.mjs`
-(menggunakan `sharp`). Jadi kalau logonya diubah, cukup edit SVG-nya lalu
-jalankan perintah di atas. `gradle-wrapper.jar` juga tidak di-commit:
+(menggunakan `sharp`). `gradle-wrapper.jar` juga tidak di-commit:
 CI memasang Gradle lewat `gradle/actions/setup-gradle`, dan untuk lokal
 wrapper bisa dihasilkan lagi dengan
 `gradle wrapper --gradle-version 9.8.2` di folder `android/` bila belum ada.
@@ -265,17 +311,19 @@ notia-app/
 │   ├── App.tsx        # UI & halaman utama aplikasi
 │   ├── ScanSheet.tsx  # Scan nota: kamera/galeri, preview, hasil OCR
 │   ├── SheetsPage.tsx # Google Sheets: login multi-akun, sinkron, tarik data
+│   ├── googleAuth.ts  # Login Google + penyambungan ulang otomatis senyap
+│   ├── period.ts      # Periode harian–rentang: jendela tanggal & bucket grafik
 │   ├── config.ts      # Konfigurasi prebuild (VITE_GOOGLE_WEB_CLIENT_ID)
 │   ├── receipt.ts     # Parser teks nota hasil OCR
 │   ├── ocr.ts         # OCR Tesseract di perangkat (aset lokal)
 │   ├── sheets.ts      # Payload/parser Sheets & konfigurasi per akun
 │   ├── store.ts       # Model data, perhitungan saldo/anggaran, penyimpanan lokal
-│   ├── logo.tsx       # Logo Notia (SVG) & wordmark
+│   ├── logo.tsx       # Logo Notia (gambar acuan) & wordmark
 │   └── styles.css     # Tema Sky Blue, mode terang/gelap
-├── public/            # favicon
-├── assets/icon.svg    # Sumber vektor ikon aplikasi
-├── assets/splash.svg  # Sumber vektor artwork splash
-├── scripts/generate-android-assets.mjs  # PNG ikon & splash dari SVG (sharp)
+├── public/            # logo-notia.png hasil potongan acuan (generate)
+├── assets/logo-notia.png  # Logo gambar acuan untuk ikon/splash (generate)
+├── scripts/crop-logo.mjs  # Potong logo dari gambar acuan + transparansi
+├── scripts/generate-android-assets.mjs  # PNG ikon & splash dari logo gambar (sharp)
 ├── scripts/fetch-ocr-assets.mjs         # Aset OCR lokal (worker/wasm/bahasa)
 ├── scripts/test-logic.mjs               # Uji parser nota, Sheets, ganti akun
 ├── android/           # Project Android (Capacitor)
