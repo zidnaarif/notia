@@ -120,15 +120,30 @@ p { margin: 6px 0; }
   white-space: nowrap; font-size: clamp(15px, 4.6vw, 19px); font-weight: 800;
   font-variant-numeric: tabular-nums; line-height: 1.15;
 }
-.account-actions { display: flex; gap: 8px; }
+.account-actions { display: flex; gap: 4px; }
 .outline-btn {
   border: 1.5px solid #0B5394; color: #fff; background: #0B5394;
   border-radius: 999px; padding: 5px 13px; min-height: 32px;
   font-size: 12.5px; font-weight: 700; white-space: nowrap;
 }
 .outline-btn:active { background: var(--navy); border-color: var(--navy); }
-.outline-btn.delete { border-color: #B71C1C; background: #B71C1C; color: #fff; }
-.outline-btn.delete:active { background: #7f0000; border-color: #7f0000; }
+
+/* Tombol aksi ikon polos: tanpa border & background */
+.action-icon-btn {
+  border: none; background: transparent; color: #0B5394;
+  width: 38px; height: 38px; min-height: 38px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 999px; flex: none; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.action-icon-btn svg { display: block; }
+.action-icon-btn:active { background: rgba(11, 83, 148, .12); }
+.action-icon-btn.delete { color: #B71C1C; }
+.action-icon-btn.delete:active { background: rgba(183, 28, 28, .12); }
+:root[data-theme='dark'] .action-icon-btn { color: var(--blue300); }
+:root[data-theme='dark'] .action-icon-btn:active { background: rgba(100, 181, 246, .16); }
+:root[data-theme='dark'] .action-icon-btn.delete { color: #ef9a9a; }
+:root[data-theme='dark'] .action-icon-btn.delete:active { background: rgba(239, 154, 154, .16); }
 
 /* Ikon per jenis akun */
 .acc-ic { display: inline-grid; place-items: center; }
@@ -251,12 +266,14 @@ p { margin: 6px 0; }
 .bar { width: 16px; min-height: 3px; border-radius: 5px 5px 0 0; transition: height .4s; }
 .bar.blue { background: var(--blue); }
 .bar.red { background: var(--red); }
-.donut-wrap { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
-.donut { width: 150px; height: 150px; flex: none; }
+.donut-wrap { display: flex; gap: 18px; align-items: center; justify-content: center; flex-wrap: wrap; }
+.donut { width: 160px; height: 160px; flex: none; }
+.donut-track { stroke: var(--border); }
 .donut-label { font-size: 12px; fill: var(--muted); }
-.donut-value { font-size: 14.5px; font-weight: 800; fill: var(--text); }
-.donut-legend { list-style: none; margin: 0; padding: 0; flex: 1; min-width: 170px; display: flex; flex-direction: column; gap: 8px; font-size: 14.5px; }
+.donut-value { font-weight: 800; fill: var(--text); font-variant-numeric: tabular-nums; }
+.donut-legend { list-style: none; margin: 0; padding: 0; flex: 1 1 160px; min-width: 150px; display: flex; flex-direction: column; gap: 8px; font-size: 14.5px; }
 .donut-legend li { display: flex; align-items: center; min-width: 0; }
+.donut-legend .dot { flex: none; width: 12px; height: 12px; }
 .donut-legend b { margin-left: auto; color: var(--muted); }
 
 /* Insight & progress */
@@ -356,8 +373,7 @@ p { margin: 6px 0; }
 .filter-reset { align-self: flex-start; }
 
 /* Aksi transaksi: tombol berborder satu baris */
-.tx-actions { display: flex; gap: 8px; flex-wrap: nowrap; margin-top: 8px; }
-.tx-actions .outline-btn { padding: 5px 12px; min-height: 32px; font-size: 12.5px; }
+.tx-actions { display: flex; gap: 4px; flex-wrap: nowrap; margin-top: 4px; }
 
 /* Notifications */
 .summary-box { background: var(--card); border-radius: 18px; padding: 15px 17px; box-shadow: var(--shadow); }
