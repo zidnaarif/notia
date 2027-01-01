@@ -1,17 +1,17 @@
 import { useState } from 'react';
 import { Capacitor } from '@capacitor/core';
-import { SocialLogin } from '@capgo/capacitor-social-login';
 import {
   CloudUpload, Download, ExternalLink, LogOut, RefreshCw, Sheet, UserRound,
 } from 'lucide-react';
 import {
   applyImport, buildSheetsPayload, extractSpreadsheetId, getAccountConfig,
-  parseSheetsData, previewImport, DRIVE_FILE_SCOPE, SheetsApi, sheetsSummaryLine,
+  parseSheetsData, previewImport, SheetsApi, sheetsSummaryLine,
   withAccountConfig, withCurrentAccount,
 } from './sheets';
 import type { ImportPreview, ParsedSheets } from './sheets';
 import { fmtDate, rp } from './store';
-import { GOOGLE_WEB_CLIENT_ID, googleLoginConfigured } from './config';
+import { googleLoginConfigured } from './config';
+import { loginGoogle, logoutGoogle } from './googleAuth';
 import type { NotiaState } from './store';
 
 interface Props {
@@ -21,12 +21,16 @@ interface Props {
   setToast: (m: string) => void;
   token: string | null;
   setToken: (t: string | null) => void;
+  /** Status penyambungan ulang otomatis saat aplikasi dibuka. */
+  connStatus: 'idle' | 'reconnecting' | 'failed';
+  connError: string;
+  onConnReset: () => void;
   back: () => void;
   saveBackup: () => Promise<void>;
 }
 
 export default function SheetsPage({
-  state, setState, update, setToast, token, setToken, back, saveBackup,
+  state, setState, update, setToast, token, setToken, connStatus, connError, onConnReset, back, saveBackup,
 }: Props) {
   const [linkInput, setLinkInput] = useState('');
   const [busy, setBusy] = useState('');
@@ -54,28 +58,9 @@ export default function SheetsPage({
     setError('');
     setBusy('Membuka pemilih akun Google…');
     try {
-      await SocialLogin.initialize({ google: { webClientId: GOOGLE_WEB_CLIENT_ID, mode: 'online' } });
-      const res = await SocialLogin.login({
-        provider: 'google',
-        options: {
-          scopes: [DRIVE_FILE_SCOPE],
-          style: 'standard',
-          filterByAuthorizedAccounts: false,
-          autoSelectEnabled: false,
-          forcePrompt: true,
-          prompt: 'select_account',
-        },
-      });
-      const result = res.result as {
-        accessToken?: { token: string } | null;
-        profile?: { email?: string };
-      };
-      const accessToken = result.accessToken?.token;
-      const userEmail = result.profile?.email?.toLowerCase();
-      if (!accessToken || !userEmail) {
-        throw new Error('Login Google tidak mengembalikan akses Drive. Pastikan izin drive.file disetujui dan coba lagi.');
-      }
+      const { token: accessToken, email: userEmail } = await loginGoogle();
       setToken(accessToken);
+      onConnReset();
       const { state: next, config: cfg, isNewAccount } = withCurrentAccount(state, userEmail);
       setState(next);
       setToast(isNewAccount
@@ -90,8 +75,11 @@ export default function SheetsPage({
 
   const logout = async (thenLogin = false) => {
     setError('');
-    try { await SocialLogin.logout({ provider: 'google' }); } catch { /* tetap keluar lokal */ }
+    // Keluar permanen: sesi plugin dihapus + currentEmail dikosongkan,
+    // jadi buka aplikasi lagi tidak menyambung otomatis.
+    await logoutGoogle();
     setToken(null);
+    onConnReset();
     update((s) => { s.sheets.currentEmail = undefined; return s; });
     setPreview(null);
     setToast('Sudah keluar. Data lokal dan konfigurasi tiap akun tetap tersimpan.');
@@ -256,13 +244,34 @@ export default function SheetsPage({
               data lokal aplikasi tidak ikut terhapus.
             </p>
           </>
+        ) : email && connStatus === 'reconnecting' ? (
+          <>
+            <p>Menyambungkan ulang sebagai <strong>{email}</strong>…</p>
+            <p className="muted">
+              Koneksi Google dipulihkan otomatis tanpa memilih akun lagi.
+              Data lokal tetap bisa dipakai selama proses ini.
+            </p>
+          </>
         ) : (
           <>
-            <p className="muted">
-              {configured
-                ? 'Belum login. Login akan menampilkan pemilih akun, jadi bisa memakai email mana pun.'
-                : 'Login Google belum dikonfigurasi pada build ini, jadi sinkron Sheets belum bisa diaktifkan. Fitur lain tetap jalan penuh.'}
-            </p>
+            {email && connStatus === 'failed' ? (
+              <>
+                <p>
+                  Koneksi ke <strong>{email}</strong> belum bisa dipulihkan
+                  otomatis{connError ? `: ${connError}` : '.'}
+                </p>
+                <p className="muted">
+                  Data lokal tetap utuh. Tekan tombol di bawah untuk masuk
+                  lagi — setelah itu koneksi bertahan antar buka-tutup aplikasi.
+                </p>
+              </>
+            ) : (
+              <p className="muted">
+                {configured
+                  ? 'Belum login. Login akan menampilkan pemilih akun, jadi bisa memakai email mana pun. Setelah login, koneksi bertahan antar buka-tutup aplikasi sampai kamu menekan Keluar.'
+                  : 'Login Google belum dikonfigurasi pada build ini, jadi sinkron Sheets belum bisa diaktifkan. Fitur lain tetap jalan penuh.'}
+              </p>
+            )}
             <button className="btn primary full big" disabled={Boolean(busy) || !configured} onClick={() => void login()}>
               Login Google &amp; Pilih Akun
             </button>
@@ -404,7 +413,10 @@ export default function SheetsPage({
         </p>
         <p className="muted">
           Platform saat ini: {Capacitor.isNativePlatform() ? 'Android (APK)' : 'Web'}.
-          Token akses hanya dipakai selama sesi dan tidak disimpan di backup JSON.
+          Koneksi bertahan antar buka-tutup aplikasi: sesi Google disimpan di
+          penyimpanan privat perangkat dan disambungkan ulang otomatis saat
+          aplikasi dibuka, sampai kamu menekan Keluar. Token akses tidak
+          disimpan di backup JSON.
         </p>
       </section>
     </>
