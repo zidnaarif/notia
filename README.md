@@ -1,0 +1,198 @@
+# Notia
+
+**Catat pemasukan & pengeluaran harian.**
+
+Notia adalah aplikasi pencatat keuangan pribadi: saldo akun, pemasukan,
+pengeluaran, transfer, tabungan, anggaran bulanan, statistik, cicilan,
+hutang/piutang, transaksi berulang, dan notifikasi ringkasan — dengan tema
+Sky Blue dan logo huruf **N** bergerigi nota.
+
+Project ini adalah versi mandiri dari Notia: satu basis kode web
+(Vite + React + TypeScript) yang dibungkus [Capacitor](https://capacitorjs.com)
+menjadi aplikasi Android. Data tersimpan **lokal di perangkat**
+(localStorage WebView), tanpa backend dan tanpa akun.
+
+- **Nama aplikasi:** Notia
+- **appId / package:** `id.notia.app`
+- **Versi:** 1.0.1 (versionCode 2)
+- **Lisensi:** MIT
+
+## Fitur
+
+- **Beranda** — total saldo keseluruhan (bisa disembunyikan), pemasukan &
+  pengeluaran bulan berjalan, aksi cepat, ringkasan per periode
+  (harian/mingguan/bulanan/kuartalan), grafik pemasukan vs pengeluaran
+  mingguan, wawasan keuangan, transaksi terbaru, dan lonceng notifikasi
+  berisi summary singkat + peringatan anggaran 80/90/100%, arus kas negatif,
+  dan jatuh tempo.
+- **Transaksi** — pemasukan, pengeluaran, transfer antar akun, dan tabungan;
+  tambah/ubah/hapus/duplikasi; nominal terformat ribuan; saldo akun selalu
+  konsisten.
+- **Akun** — bank, e-wallet, tunai, tabungan, investasi, lengkap dengan
+  saldo awal.
+- **Kategori** — bisa ditambah, diubah, dihapus, dan diurutkan dari
+  Pengaturan (tab pemasukan/pengeluaran terpisah). Menghapus kategori yang
+  masih dipakai akan memindahkan catatannya ke kategori lain.
+- **Anggaran bulanan** per kategori dengan peringatan 80/90/100%.
+- **Cicilan & liabilitas**, **hutang & piutang** (pembayaran sebagian),
+  dan **transaksi berulang** yang bisa diterapkan.
+- **Statistik** — pemasukan vs pengeluaran, distribusi pengeluaran per
+  kategori, distribusi saldo akun, tabungan/investasi, hutang/cicilan.
+- **Riwayat** — cari dan filter jenis/kategori/akun/rentang tanggal.
+- **Scan Nota** — foto nota dari kamera/galeri, OCR **di perangkat**
+  (Tesseract.js, bahasa Indonesia + Inggris, tanpa internet/CDN saat
+  runtime) membaca total bayar, merchant, tanggal, rincian item, metode
+  pembayaran, dan saran kategori. Hasil masuk form pengeluaran untuk dicek
+  sebelum disimpan; foto nota tersimpan sebagai lampiran transaksi dan bisa
+  dilihat dari riwayat. Ada peringatan duplikat dan gagal baca.
+- **Google Sheets (opsional, multi-pengguna)** — login Google selalu
+  menampilkan pemilih akun, jadi email mana pun di perangkat bisa dipakai;
+  ada tombol Ganti Akun dan Keluar. Konfigurasi sinkron disimpan per email,
+  spreadsheet dibuat di Drive akun yang sedang login, sinkron otomatis
+  aplikasi → Sheets, plus tarik data Sheets → aplikasi dengan pratinjau dan
+  mode Gabungkan / Ganti Semua. Tanpa diaktifkan, aplikasi dan backup JSON
+  tetap jalan penuh.
+- **Pengaturan** — mode gelap/terang, kelola kategori, Google Sheets,
+  backup/restore JSON, ekspor CSV, hapus semua data.
+- Mulai dari kosong dengan panduan tambah akun pertama, plus opsi data
+  contoh yang bisa dihapus.
+
+## Scan nota & aset OCR
+
+Aset OCR (worker Tesseract, core wasm, data bahasa `ind` + `eng`) tidak
+di-commit ke repo. Siapkan sekali sebelum build web/APK:
+
+```bash
+npm run assets:ocr
+```
+
+Perintah itu menjalankan `scripts/fetch-ocr-assets.mjs`: menyalin worker dan
+core dari paket npm `tesseract.js` / `tesseract.js-core`, lalu mengunduh data
+bahasa dari repositori `tesseract-ocr/tessdata_fast` ke `public/tesseract/`
+(ter-gitignore). Setelah itu OCR berjalan sepenuhnya di perangkat.
+
+## Google Sheets: menyiapkan login Google (multi-pengguna)
+
+Login Google membutuhkan OAuth client milik pengembang aplikasi. Satu
+**Web Client ID** yang sama melayani semua pengguna; tiap pengguna login
+dengan emailnya sendiri dan spreadsheet dibuat di Drive akunnya. Tidak ada
+email, spreadsheet ID, atau kredensial pengguna tertentu yang ditanam di kode,
+dan tidak ada client secret.
+
+Langkah di Google Cloud Console:
+
+1. Buat/pilih project, aktifkan **Google Sheets API**.
+2. **OAuth consent screen**: pilih **External**. Selama masa uji, tambahkan
+   email pengguna sebagai **test users**. Untuk rilis publik ke banyak
+   pengguna, layar persetujuan perlu **verifikasi Google** karena scope
+   Sheets termasuk scope sensitif.
+3. Buat **OAuth client ID tipe Android**: package `id.notia.app`, SHA-1
+   sertifikat debug build ini:
+   `16:DB:FC:DA:DF:34:45:25:8A:BD:81:82:98:13:EE:93:34:9B:3F:BF`
+   (untuk rilis Play Store, tambahkan juga SHA-1 keystore rilis).
+4. Buat **OAuth client ID tipe Web application**, salin Client ID-nya ke
+   aplikasi: **Lainnya → Google Sheets → Web Client ID → Simpan Client ID**.
+5. Login di aplikasi, pilih akun Google mana pun, lalu aktifkan sinkron.
+
+Token akses hanya dipakai selama sesi; tidak disimpan di backup JSON atau log.
+
+## Menjalankan versi web (pengembangan)
+
+Butuh Node.js 20+.
+
+```bash
+npm install
+npm run dev
+```
+
+Buka alamat yang ditampilkan Vite (biasanya http://localhost:5173).
+Build produksi web:
+
+```bash
+npm run build
+```
+
+## Membangun APK Android
+
+Butuh JDK 21 dan Android SDK (platform 37, build-tools 37.0.0).
+Dari clone bersih:
+
+```bash
+npm install
+npm run android:apk
+```
+
+`android:apk` menjalankan berurutan: siapkan aset OCR, generate ikon & splash, build web,
+`cap sync android`, lalu `./gradlew assembleDebug`.
+
+### Ikon & splash dari sumber vektor
+
+Repo ini hanya menyimpan sumber vektor teksnya — `assets/icon.svg`
+(logo N bergerigi nota Sky Blue di atas `#EEF7FF`) dan `assets/splash.svg`
+(artwork logo untuk splash). Semua PNG ikon launcher (semua densitas,
+termasuk varian round dan foreground adaptif), PNG splash
+(portrait/landscape semua densitas), dan `assets/icon.png` 1024×1024
+**dihasilkan** dari kedua SVG itu dan tidak di-commit:
+
+```bash
+npm run assets:android
+```
+
+Perintah itu menjalankan `scripts/generate-android-assets.mjs`
+(menggunakan `sharp`). Jadi kalau logonya diubah, cukup edit SVG-nya lalu
+jalankan perintah di atas. `gradle-wrapper.jar` juga tidak di-commit:
+CI memasang Gradle lewat `gradle/actions/setup-gradle`, dan untuk lokal
+wrapper bisa dihasilkan lagi dengan
+`gradle wrapper --gradle-version 9.8.2` di folder `android/` bila belum ada.
+
+APK debug hasil build ada di:
+
+```
+android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+APK debug bisa langsung diinstall manual di HP (izinkan instalasi dari
+sumber tidak dikenal). Untuk rilis Play Store perlu APK/AAB release yang
+ditandatangani dengan keystore sendiri (`./gradlew bundleRelease` setelah
+konfigurasi signing).
+
+### Build APK lewat GitHub Actions
+
+Repo ini menyertakan workflow
+[`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml) yang
+membangun APK debug di CI setiap push ke `main` (atau manual lewat tab
+Actions → *Build APK Android* → *Run workflow*). Hasilnya bisa diunduh
+sebagai artifact **notia-debug-apk**, jadi tidak wajib punya Android SDK
+lokal.
+
+## Struktur project
+
+```
+notia-app/
+├── src/
+│   ├── App.tsx        # UI & halaman utama aplikasi
+│   ├── ScanSheet.tsx  # Scan nota: kamera/galeri, preview, hasil OCR
+│   ├── SheetsPage.tsx # Google Sheets: login multi-akun, sinkron, tarik data
+│   ├── receipt.ts     # Parser teks nota hasil OCR
+│   ├── ocr.ts         # OCR Tesseract di perangkat (aset lokal)
+│   ├── sheets.ts      # Payload/parser Sheets & konfigurasi per akun
+│   ├── store.ts       # Model data, perhitungan saldo/anggaran, penyimpanan lokal
+│   ├── logo.tsx       # Logo Notia (SVG) & wordmark
+│   └── styles.css     # Tema Sky Blue, mode terang/gelap
+├── public/            # favicon
+├── assets/icon.svg    # Sumber vektor ikon aplikasi
+├── assets/splash.svg  # Sumber vektor artwork splash
+├── scripts/generate-android-assets.mjs  # PNG ikon & splash dari SVG (sharp)
+├── scripts/fetch-ocr-assets.mjs         # Aset OCR lokal (worker/wasm/bahasa)
+├── scripts/test-logic.mjs               # Uji parser nota, Sheets, ganti akun
+├── android/           # Project Android (Capacitor)
+├── capacitor.config.ts
+└── .github/workflows/build-apk.yml
+```
+
+## Data & privasi
+
+Data keuangan tersimpan lokal di perangkat. Data hanya dikirim keluar bila
+pengguna sendiri mengaktifkan sinkron Google Sheets (ke spreadsheet di Drive
+akun Google-nya). Gunakan **Pengaturan → Unduh Backup JSON** secara berkala
+agar data aman bila aplikasi dihapus atau ganti HP.
