@@ -221,7 +221,7 @@ export default function SheetsPage({
     <>
       <div className="page-head">
         <div>
-          <button className="link" onClick={back}>← Kembali</button>
+          <button className="link back-link" onClick={back}>← Kembali</button>
           <h2>Google Sheets</h2>
           <p className="muted">Sinkron opsional. Tanpa diaktifkan, aplikasi &amp; backup JSON tetap jalan penuh.</p>
         </div>
