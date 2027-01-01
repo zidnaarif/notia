@@ -11,9 +11,8 @@ import {
 } from './sheets';
 import type { ImportPreview, ParsedSheets } from './sheets';
 import { fmtDate, rp } from './store';
+import { GOOGLE_WEB_CLIENT_ID, googleLoginConfigured } from './config';
 import type { NotiaState } from './store';
-
-export const DEBUG_SHA1 = '16:DB:FC:DA:DF:34:45:25:8A:BD:81:82:98:13:EE:93:34:9B:3F:BF';
 
 interface Props {
   state: NotiaState;
@@ -29,7 +28,6 @@ interface Props {
 export default function SheetsPage({
   state, setState, update, setToast, token, setToken, back, saveBackup,
 }: Props) {
-  const [clientIdInput, setClientIdInput] = useState(state.sheets.clientId);
   const [linkInput, setLinkInput] = useState('');
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -40,7 +38,7 @@ export default function SheetsPage({
 
   const email = state.sheets.currentEmail;
   const config = email ? getAccountConfig(state, email) : undefined;
-  const configured = Boolean(state.sheets.clientId.trim());
+  const configured = googleLoginConfigured;
 
   const fail = (e: unknown) => {
     const msg = e instanceof Error ? e.message : String(e);
@@ -49,16 +47,14 @@ export default function SheetsPage({
   };
 
   const login = async () => {
-    const clientId = clientIdInput.trim();
-    if (!clientId) {
-      setError('Isi Web Client ID dulu (lihat panduan di bawah). Tanpa itu login Google belum bisa jalan.');
+    if (!configured) {
+      setError('Login Google belum dikonfigurasi pada build ini. Fitur lain tetap bisa dipakai; sinkron Sheets menunggu build yang sudah dikonfigurasi pengembang.');
       return;
     }
     setError('');
     setBusy('Membuka pemilih akun Google…');
     try {
-      update((s) => { s.sheets.clientId = clientId; return s; });
-      await SocialLogin.initialize({ google: { webClientId: clientId, mode: 'online' } });
+      await SocialLogin.initialize({ google: { webClientId: GOOGLE_WEB_CLIENT_ID, mode: 'online' } });
       const res = await SocialLogin.login({
         provider: 'google',
         options: {
@@ -81,10 +77,7 @@ export default function SheetsPage({
       }
       setToken(accessToken);
       const { state: next, config: cfg, isNewAccount } = withCurrentAccount(state, userEmail);
-      setState({
-        ...next,
-        sheets: { ...next.sheets, clientId },
-      });
+      setState(next);
       setToast(isNewAccount
         ? `Terhubung sebagai ${userEmail}. Akun ini belum punya spreadsheet tujuan.`
         : `Terhubung sebagai ${userEmail}${cfg.spreadsheetTitle ? ` · ${cfg.spreadsheetTitle}` : ''}.`);
@@ -268,36 +261,13 @@ export default function SheetsPage({
             <p className="muted">
               {configured
                 ? 'Belum login. Login akan menampilkan pemilih akun, jadi bisa memakai email mana pun.'
-                : 'Status: belum dikonfigurasi. Isi Web Client ID di bawah dulu (panduan ada di bagian bawah halaman ini).'}
+                : 'Login Google belum dikonfigurasi pada build ini, jadi sinkron Sheets belum bisa diaktifkan. Fitur lain tetap jalan penuh.'}
             </p>
-            <button className="btn primary full big" disabled={Boolean(busy)} onClick={() => void login()}>
+            <button className="btn primary full big" disabled={Boolean(busy) || !configured} onClick={() => void login()}>
               Login Google &amp; Pilih Akun
             </button>
           </>
         )}
-        <label className="field" style={{ marginTop: 14 }}>
-          <span>Web Client ID (konfigurasi pengembang aplikasi)</span>
-          <input
-            placeholder="xxxxxxxx.apps.googleusercontent.com"
-            value={clientIdInput}
-            onChange={(e) => setClientIdInput(e.target.value)}
-            autoCapitalize="none"
-            autoCorrect="off"
-          />
-        </label>
-        <button
-          className="btn ghost full"
-          onClick={() => {
-            update((s) => { s.sheets.clientId = clientIdInput.trim(); return s; });
-            setToast('Web Client ID tersimpan di perangkat ini.');
-          }}
-        >
-          Simpan Client ID
-        </button>
-        <p className="muted">
-          Satu Web Client ID yang sama melayani semua pengguna; tiap pengguna
-          login dengan emailnya sendiri dan spreadsheet dibuat di Drive akunnya.
-        </p>
       </section>
 
       {email && token && (
@@ -417,31 +387,13 @@ export default function SheetsPage({
       )}
 
       <section className="card">
-        <h3>Panduan Menyiapkan Login Google</h3>
-        <ol className="guide">
-          <li>Buka Google Cloud Console, buat/pilih project, lalu aktifkan <b>Google Sheets API</b>.</li>
-          <li>
-            Di <b>APIs &amp; Services → OAuth consent screen</b>: pilih <b>External</b>.
-            Selama masa uji, tambahkan email pengguna sebagai <b>test users</b>.
-            Untuk rilis publik ke banyak pengguna, layar persetujuan perlu
-            verifikasi Google karena scope Sheets termasuk scope sensitif.
-          </li>
-          <li>
-            Buat <b>OAuth client ID tipe Android</b>: package <code>id.notia.app</code>,
-            SHA-1 sertifikat debug build ini: <code>{DEBUG_SHA1}</code>
-            {' '}(untuk rilis Play Store, tambahkan SHA-1 keystore rilis juga).
-          </li>
-          <li>
-            Buat <b>OAuth client ID tipe Web application</b>, salin Client ID-nya
-            ke kolom Web Client ID di atas. Satu Client ID ini melayani semua
-            pengguna yang login dengan email masing-masing — tidak ada email
-            atau spreadsheet pengguna tertentu yang ditanam di aplikasi.
-          </li>
-          <li>
-            Login di aplikasi, pilih akun Google mana pun, lalu aktifkan sinkron.
-            Spreadsheet dibuat di Drive akun yang sedang login.
-          </li>
-        </ol>
+        <h3>Tentang Sinkron Google Sheets</h3>
+        <p className="muted">
+          Login memakai akun Google kamu sendiri — email mana pun di perangkat
+          bisa dipilih, dan spreadsheet dibuat di Drive akun yang sedang login.
+          Konfigurasi tiap email tersimpan terpisah, jadi berganti akun tidak
+          mencampur data sinkron antar pengguna.
+        </p>
         <p className="muted">
           Platform saat ini: {Capacitor.isNativePlatform() ? 'Android (APK)' : 'Web'}.
           Token akses hanya dipakai selama sesi dan tidak disimpan di backup JSON.
