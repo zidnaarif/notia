@@ -44,5 +44,5 @@ android/gradle/wrapper/gradle-wrapper.jar
 # Aset OCR Tesseract hasil unduh/salin saat build (npm run assets:ocr)
 public/tesseract/
 
-# Font Poppins hasil unduh saat build (npm run assets:fonts)
+# Font Roboto hasil unduh saat build (npm run assets:fonts)
 public/fonts/
