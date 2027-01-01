@@ -487,9 +487,14 @@ function PeriodPicker({ period, setPeriod, customRange, setCustomRange }: {
   period: Period; setPeriod: (p: Period) => void;
   customRange: DateRange; setCustomRange: (r: DateRange) => void;
 }) {
+  const tabsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    tabsRef.current?.querySelector('.tab.active')
+      ?.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+  }, [period]);
   return (
     <>
-      <div className="tabs">
+      <div className="tabs period-tabs" ref={tabsRef}>
         {PERIODS.map((p) => (
           <button key={p} className={period === p ? 'tab active' : 'tab'} onClick={() => setPeriod(p)}>
             {PERIOD_LABEL[p]}
@@ -1163,7 +1168,7 @@ function Settings({ state, update, setState, setToast, go, back }: {
       </div>
       <div className="brand-card">
         <NotiaLogo size={36} light />
-        <div><Wordmark dark height={25} /><div className="tagline light">Notia v1.0.9 • Catat pemasukan &amp; pengeluaran harian</div></div>
+        <div><Wordmark dark height={25} /><div className="tagline light">Notia v1.0.10 • Catat pemasukan &amp; pengeluaran harian</div></div>
       </div>
       <p className="muted note">Scan nota bekerja di perangkat (OCR lokal). Sinkron Google Sheets bersifat opsional — login dengan akun Google mana pun lewat menu Google Sheets.</p>
     </>
