@@ -19,9 +19,11 @@ body {
 }
 button { font: inherit; cursor: pointer; background: none; border: none; color: inherit; }
 input, select {
-  font: inherit; width: 100%; padding: 12px 14px; border-radius: 14px;
+  font: inherit; width: 100%; min-width: 0; min-height: 48px;
+  padding: 12px 14px; border-radius: 14px;
   border: 1.5px solid var(--border); background: var(--card); color: var(--text);
 }
+select { text-overflow: ellipsis; }
 input:focus, select:focus { outline: 2px solid var(--blue300); border-color: var(--blue); }
 h2 { margin: 4px 0; font-size: 26px; }
 h3 { margin: 0 0 10px; font-size: 17px; }
@@ -105,10 +107,62 @@ p { margin: 6px 0; }
 .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
 .card-head h3 { margin: 0; }
 .row-card { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+
+/* Kartu akun: nama+saldo awal di kiri, nominal satu baris + tombol di kanan */
+.account-card { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.account-main { display: flex; gap: 12px; align-items: center; min-width: 0; flex: 1 1 auto; }
+.account-text { min-width: 0; }
+.account-text strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-text .muted { font-size: 13px; }
+.account-side { flex: none; text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.account-balance {
+  white-space: nowrap; font-size: clamp(15px, 4.6vw, 19px); font-weight: 800;
+  font-variant-numeric: tabular-nums; line-height: 1.15;
+}
+.account-actions { display: flex; gap: 8px; }
+.outline-btn {
+  border: 1.5px solid var(--blue); color: var(--blue700); background: transparent;
+  border-radius: 999px; padding: 7px 16px; min-height: 36px;
+  font-size: 13.5px; font-weight: 700; white-space: nowrap;
+}
+.outline-btn:active { background: var(--blue50); }
+.outline-btn.delete { border-color: var(--red); color: var(--red); }
+.outline-btn.delete:active { background: #fdecea; }
+:root[data-theme='dark'] .outline-btn { color: var(--blue300); border-color: var(--blue300); }
+:root[data-theme='dark'] .outline-btn.delete { color: #ff8a80; border-color: #ff8a80; }
+
+/* Ikon per jenis akun */
+.acc-ic { display: inline-grid; place-items: center; }
+.menu-ic.acc-ic-bank { background: #e3f2fd; color: var(--blue700); }
+.menu-ic.acc-ic-ewallet { background: #ede7f6; color: #5e35b1; }
+.menu-ic.acc-ic-tunai { background: #e8f5e9; color: #2e7d32; }
+.menu-ic.acc-ic-tabungan { background: #fff3e0; color: #b26a00; }
+.menu-ic.acc-ic-investasi { background: #e0f2f1; color: #00695c; }
+:root[data-theme='dark'] .menu-ic.acc-ic-bank { background: #123d63; color: var(--blue300); }
+:root[data-theme='dark'] .menu-ic.acc-ic-ewallet { background: #2c2145; color: #b39ddb; }
+:root[data-theme='dark'] .menu-ic.acc-ic-tunai { background: #17351d; color: #81c784; }
+:root[data-theme='dark'] .menu-ic.acc-ic-tabungan { background: #3d2c05; color: #ffcc80; }
+:root[data-theme='dark'] .menu-ic.acc-ic-investasi { background: #0d3330; color: #80cbc4; }
+.donut-legend .acc-ic { margin-right: 6px; vertical-align: -3px; }
+.donut-legend .acc-ic-bank { color: var(--blue700); }
+.donut-legend .acc-ic-ewallet { color: #5e35b1; }
+.donut-legend .acc-ic-tunai { color: #2e7d32; }
+.donut-legend .acc-ic-tabungan { color: #b26a00; }
+.donut-legend .acc-ic-investasi { color: #00695c; }
+:root[data-theme='dark'] .donut-legend .acc-ic-bank { color: var(--blue300); }
+:root[data-theme='dark'] .donut-legend .acc-ic-ewallet { color: #b39ddb; }
+:root[data-theme='dark'] .donut-legend .acc-ic-tunai { color: #81c784; }
+:root[data-theme='dark'] .donut-legend .acc-ic-tabungan { color: #ffcc80; }
+:root[data-theme='dark'] .donut-legend .acc-ic-investasi { color: #80cbc4; }
+
+/* Pilihan periode & rentang tanggal */
+.range-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+.chart-period { margin: -2px 0 10px; font-size: 13.5px; }
 .row-card.plain { padding: 4px 0 12px; }
 .row-end { text-align: right; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
 .row-gap { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.row-gap.small { gap: 14px; font-size: 14px; }
+.row-gap.small { gap: 8px; font-size: 14px; flex-wrap: nowrap; flex: none; }
+.row-card > div:first-child { min-width: 0; }
 .col-gap { display: flex; flex-direction: column; gap: 10px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .stat { background: var(--bg); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 5px; }
@@ -135,6 +189,16 @@ p { margin: 6px 0; }
 .home-head { align-items: center; }
 .home-head .tagline { display: none; }
 .home-head .brand svg { width: 41px; height: 40px; }
+.logo-img { display: block; }
+/* Kaki kiri logo navy: di tema gelap & kartu brand beri alas terang halus
+   agar bentuk N tetap terbaca utuh. */
+:root[data-theme='dark'] .logo-img,
+.brand-card .logo-img {
+  background: rgba(238, 247, 255, .94);
+  border-radius: 24%;
+  padding: 3px;
+  box-sizing: border-box;
+}
 .home-head .wordmark { font-size: 30px; }
 .page-head { align-items: center; }
 .page-head > div { min-width: 0; flex: 1; }
@@ -212,8 +276,9 @@ p { margin: 6px 0; }
 .tx-ic.saving { background: #fff3e0; color: #b26a00; }
 .tx-main { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .tx-main span { color: var(--muted); font-size: 13.5px; }
-.tx-amt { text-align: right; display: flex; flex-direction: column; gap: 2px; }
-.tx-amt span { color: var(--muted); font-size: 13px; }
+.tx-amt { text-align: right; display: flex; flex-direction: column; gap: 2px; flex: none; }
+.tx-amt strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tx-amt span { color: var(--muted); font-size: 13px; white-space: nowrap; }
 
 /* Menu */
 .menu-item {
@@ -268,7 +333,23 @@ p { margin: 6px 0; }
 .amount-wrap i { font-style: normal; color: var(--muted); font-weight: 700; }
 .amount-wrap input { border: none; padding: 13px 0; font-size: 19px; font-weight: 700; background: transparent; }
 .amount-wrap input:focus { outline: none; }
+/* Filter Riwayat: grid proporsional, kontrol seragam, label utuh */
 .filters { display: flex; flex-direction: column; gap: 12px; }
+.filter-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.filter-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.filter-field > span { font-size: 13px; font-weight: 700; color: var(--muted); }
+.filter-field input, .filter-field select {
+  height: 48px; min-height: 48px; padding: 0 12px; font-size: 14.5px;
+  min-width: 0; width: 100%;
+}
+.filter-field select { padding-right: 30px; text-overflow: ellipsis; }
+.filter-field input[type='date'] { font-size: 13.5px; padding: 0 8px; }
+.filter-wide { grid-column: 1 / -1; }
+.filter-reset { align-self: flex-start; }
+
+/* Aksi transaksi: tombol berborder satu baris */
+.tx-actions { display: flex; gap: 8px; flex-wrap: nowrap; margin-top: 8px; }
+.tx-actions .outline-btn { padding: 6px 13px; min-height: 34px; font-size: 13px; }
 
 /* Notifications */
 .summary-box { background: var(--card); border-radius: 18px; padding: 15px 17px; box-shadow: var(--shadow); }
@@ -306,7 +387,13 @@ p { margin: 6px 0; }
 .back-link, .receipt-link { display: inline-flex; align-items: center; gap: 5px; }
 .receipt-link { color: var(--blue700); font-weight: 600; font-size: 13px; padding: 2px 0; }
 :root[data-theme='dark'] .receipt-link { color: var(--blue300); }
-.scan-btn { margin-top: -4px; }
+.scan-btn {
+  margin-top: -4px; display: flex; align-items: center; justify-content: center;
+  gap: 9px; white-space: nowrap; padding-left: 12px; padding-right: 12px;
+  font-size: clamp(14px, 4.4vw, 16px);
+}
+.scan-btn svg { flex: none; }
+.scan-btn-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .receipt-preview { width: 100%; max-height: 46dvh; object-fit: contain; border-radius: 16px; background: var(--card); border: 1px solid var(--border); }
 .receipt-preview.small { max-height: 180px; }
 .receipt-items { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 5px; font-size: 14px; }
