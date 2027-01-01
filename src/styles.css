@@ -116,15 +116,13 @@ p { margin: 6px 0; }
 }
 .account-actions { display: flex; gap: 8px; }
 .outline-btn {
-  border: 1.5px solid var(--blue); color: var(--blue700); background: transparent;
-  border-radius: 999px; padding: 7px 16px; min-height: 36px;
-  font-size: 13.5px; font-weight: 700; white-space: nowrap;
+  border: 1.5px solid #1E88E5; color: #fff; background: #1E88E5;
+  border-radius: 999px; padding: 5px 13px; min-height: 32px;
+  font-size: 12.5px; font-weight: 700; white-space: nowrap;
 }
-.outline-btn:active { background: var(--blue50); }
-.outline-btn.delete { border-color: var(--red); color: var(--red); }
-.outline-btn.delete:active { background: #fdecea; }
-:root[data-theme='dark'] .outline-btn { color: var(--blue300); border-color: var(--blue300); }
-:root[data-theme='dark'] .outline-btn.delete { color: #ff8a80; border-color: #ff8a80; }
+.outline-btn:active { background: var(--blue700); border-color: var(--blue700); }
+.outline-btn.delete { border-color: var(--red); background: var(--red); color: #fff; }
+.outline-btn.delete:active { background: #b71c1c; border-color: #b71c1c; }
 
 /* Ikon per jenis akun */
 .acc-ic { display: inline-grid; place-items: center; }
@@ -337,7 +335,7 @@ p { margin: 6px 0; }
 
 /* Aksi transaksi: tombol berborder satu baris */
 .tx-actions { display: flex; gap: 8px; flex-wrap: nowrap; margin-top: 8px; }
-.tx-actions .outline-btn { padding: 6px 13px; min-height: 34px; font-size: 13px; }
+.tx-actions .outline-btn { padding: 5px 12px; min-height: 32px; font-size: 12.5px; }
 
 /* Notifications */
 .summary-box { background: var(--card); border-radius: 18px; padding: 15px 17px; box-shadow: var(--shadow); }
