@@ -14,7 +14,10 @@ import type {
   SheetsAccountConfig, Tx, TxType,
 } from './store.ts';
 
-export const SHEETS_SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
+// Izin drive.file (non-sensitif): aplikasi hanya mengakses file yang
+// dibuatnya sendiri atau yang dibuka pengguna lewat pemilih file Google,
+// jadi aplikasi bisa dipublikasikan tanpa verifikasi scope sensitif.
+export const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 export const SHEET_NAMES = [
   'Ringkasan', 'Transaksi', 'Akun', 'Kategori', 'Anggaran', 'Cicilan & Hutang', 'Berulang',
 ] as const;
@@ -470,20 +473,41 @@ export class SheetsApi {
     });
     if (!res.ok) {
       const body = await res.text().catch(() => '');
+      if (res.status === 403 || res.status === 404) {
+        throw new Error(
+          'Spreadsheet itu tidak bisa diakses Notia. Dengan izin drive.file, '
+          + 'Notia hanya bisa membuka spreadsheet yang dibuat oleh Notia sendiri '
+          + '(atau yang pernah dibuka lewat pemilih file Google). Spreadsheet lama '
+          + 'buatan manual tidak bisa dipakai lewat tempel link — buat spreadsheet '
+          + 'baru dari tombol "Aktifkan & Buat Spreadsheet" di Drive akun ini.',
+        );
+      }
       throw new Error(`Google Sheets API ${res.status}: ${body.slice(0, 200)}`);
     }
     return res.json() as Promise<T>;
   }
 
   async createSpreadsheet(title: string): Promise<{ id: string; title: string }> {
-    const created = await this.call<{ spreadsheetId: string; properties: { title: string } }>('', {
+    // Dibuat lewat Drive API agar file tercatat sebagai buatan aplikasi,
+    // sehingga izin drive.file mengizinkan Sheets API mengisinya.
+    const res = await fetch('https://www.googleapis.com/drive/v3/files?fields=id,name', {
       method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.token}`,
+        'Content-Type': 'application/json',
+      },
       body: JSON.stringify({
-        properties: { title },
-        sheets: SHEET_NAMES.map((t) => ({ properties: { title: t } })),
+        name: title,
+        mimeType: 'application/vnd.google-apps.spreadsheet',
       }),
     });
-    return { id: created.spreadsheetId, title: created.properties.title };
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      throw new Error(`Google Drive API ${res.status}: ${body.slice(0, 200)}`);
+    }
+    const created = await res.json() as { id: string; name: string };
+    await this.ensureSheets(created.id);
+    return { id: created.id, title: created.name };
   }
 
   async getSpreadsheet(id: string): Promise<{ title: string; sheetTitles: string[] }> {
@@ -501,11 +525,29 @@ export class SheetsApi {
     const { sheetTitles } = await this.getSpreadsheet(id);
     const missing = SHEET_NAMES.filter((n) => !sheetTitles.includes(n));
     if (!missing.length) return;
+    const requests: unknown[] = [];
+    let toAdd = [...missing];
+    // Spreadsheet baru dari Drive API berisi satu worksheet bawaan "Sheet1";
+    // pakai ulang sebagai worksheet Notia pertama agar tidak ada sisa kosong.
+    if (sheetTitles.includes('Sheet1')) {
+      const meta = await this.call<{ sheets: { properties: { sheetId: number; title: string } }[] }>(
+        `/${id}?fields=sheets.properties(sheetId,title)`,
+      );
+      const sheet1 = meta.sheets.find((sh) => sh.properties.title === 'Sheet1');
+      if (sheet1) {
+        requests.push({
+          updateSheetProperties: {
+            properties: { sheetId: sheet1.properties.sheetId, title: toAdd[0] },
+            fields: 'title',
+          },
+        });
+        toAdd = toAdd.slice(1);
+      }
+    }
+    requests.push(...toAdd.map((title) => ({ addSheet: { properties: { title } } })));
     await this.call(`/${id}:batchUpdate`, {
       method: 'POST',
-      body: JSON.stringify({
-        requests: missing.map((title) => ({ addSheet: { properties: { title } } })),
-      }),
+      body: JSON.stringify({ requests }),
     });
   }
 
