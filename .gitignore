@@ -24,6 +24,8 @@ build/
 *.keystore
 *.jks
 key.properties
+keystore.properties
+android/keystore.properties
 
 # Editor & OS
 .vscode/*
