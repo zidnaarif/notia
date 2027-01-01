@@ -99,11 +99,17 @@ di hasil build, dan itu normal untuk OAuth client aplikasi mobile/web.
 
 Langkah di Google Cloud Console:
 
-1. Buat/pilih project, aktifkan **Google Sheets API**.
-2. **OAuth consent screen**: pilih **External**. Selama masa uji, tambahkan
-   email pengguna sebagai **test users**. Untuk rilis publik ke banyak
-   pengguna, layar persetujuan perlu **verifikasi Google** karena scope
-   Sheets termasuk scope sensitif.
+1. Buat/pilih project, aktifkan **Google Sheets API** dan **Google Drive API**.
+2. **OAuth consent screen**: pilih **External**, isi info aplikasi dasar
+   (nama aplikasi, email dukungan, email kontak pengembang). Izin yang
+   diminta aplikasi hanya **drive.file**
+   (`https://www.googleapis.com/auth/drive.file`, non-sensitif): aplikasi
+   hanya mengakses file yang dibuatnya sendiri atau yang dibuka pengguna
+   lewat pemilih file Google. Karena tidak ada scope sensitif, aplikasi
+   bisa dipublikasikan (**Publish app** ke mode Production) **tanpa
+   verifikasi Google** untuk scope sensitif, dan setelah Production siapa
+   pun bisa login — daftar **test users** tidak lagi membatasi. Selama
+   masih mode Testing, hanya email test user yang bisa login.
 3. Buat **OAuth client ID tipe Android**: package `id.notia.app`, SHA-1
    sertifikat debug build ini:
    `16:DB:FC:DA:DF:34:45:25:8A:BD:81:82:98:13:EE:93:34:9B:3F:BF`
@@ -124,6 +130,14 @@ Langkah di Google Cloud Console:
 Bila Client ID belum terisi saat build, halaman Google Sheets menampilkan
 status bahwa login Google belum dikonfigurasi pada build tersebut (tanpa
 kolom isian), dan fitur lain tetap jalan penuh.
+
+Catatan izin drive.file: spreadsheet tujuan dibuat oleh aplikasi lewat
+Drive API di Drive akun yang login, lalu diisi lewat Sheets API. Spreadsheet
+lama buatan manual tidak bisa dibuka hanya dengan menempel link/ID, karena
+aplikasi tidak punya akses ke file yang bukan buatannya; UI menjelaskan hal
+ini dan menawarkan membuat spreadsheet baru. Mengintegrasikan Google Picker
+agar pengguna bisa memilih spreadsheet lama secara eksplisit adalah
+pengembangan berikutnya (membutuhkan konfigurasi tambahan).
 
 Token akses hanya dipakai selama sesi; tidak disimpan di backup JSON atau log.
 
