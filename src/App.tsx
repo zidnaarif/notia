@@ -279,9 +279,9 @@ export default function App() {
           <>
             <header className="home-head">
               <div className="brand">
-                <NotiaLogo size={46} light={state.dark} />
+                <NotiaLogo size={32} light={state.dark} />
                 <div>
-                  <Wordmark dark={state.dark} />
+                  <Wordmark dark={state.dark} height={21} />
                   <div className="tagline">Catat pemasukan &amp; pengeluaran harian</div>
                 </div>
               </div>
@@ -1175,7 +1175,7 @@ function Settings({ state, update, setState, setToast, go, back }: {
       </div>
       <div className="brand-card">
         <NotiaLogo size={36} light />
-        <div><Wordmark dark height={25} /><div className="tagline light">Notia v1.0.13 • Catat pemasukan &amp; pengeluaran harian</div></div>
+        <div><Wordmark dark height={25} /><div className="tagline light">Notia v1.0.14 • Catat pemasukan &amp; pengeluaran harian</div></div>
       </div>
       <p className="muted note">Scan nota bekerja di perangkat (OCR lokal). Sinkron Google Sheets bersifat opsional — login dengan akun Google mana pun lewat menu Google Sheets.</p>
     </>
