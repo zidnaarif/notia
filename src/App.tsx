@@ -87,6 +87,41 @@ function computeNotifs(s: NotiaState): Notif[] {
   return list.sort((a, b) => order[a.level] - order[b.level]);
 }
 
+
+// Kunci scroll halaman belakang saat panel notifikasi/sheet/modal terbuka:
+// body difixed pada posisi scroll saat ini, hanya isi sheet yang bisa
+// di-scroll; posisi semula dikembalikan saat panel ditutup.
+function useScrollLock(locked: boolean) {
+  useEffect(() => {
+    if (!locked) return;
+    const y = window.scrollY;
+    const body = document.body;
+    const html = document.documentElement;
+    const prev = {
+      position: body.style.position, top: body.style.top, left: body.style.left,
+      right: body.style.right, width: body.style.width,
+      bodyOverflow: body.style.overflow, htmlOverflow: html.style.overflow,
+    };
+    body.style.position = 'fixed';
+    body.style.top = `-${y}px`;
+    body.style.left = '0';
+    body.style.right = '0';
+    body.style.width = '100%';
+    body.style.overflow = 'hidden';
+    html.style.overflow = 'hidden';
+    return () => {
+      body.style.position = prev.position;
+      body.style.top = prev.top;
+      body.style.left = prev.left;
+      body.style.right = prev.right;
+      body.style.width = prev.width;
+      body.style.overflow = prev.bodyOverflow;
+      html.style.overflow = prev.htmlOverflow;
+      window.scrollTo(0, y);
+    };
+  }, [locked]);
+}
+
 export default function App() {
   const [state, setState] = useState<NotiaState>(loadState);
   const [view, setView] = useState<View>('home');
@@ -99,6 +134,7 @@ export default function App() {
   const [sheetsToken, setSheetsToken] = useState<string | null>(null);
   const lastSyncedHash = useRef('');
 
+  useScrollLock(showNotif || modal !== null || showScan);
   useEffect(() => { saveState(state); }, [state]);
   useEffect(() => { document.documentElement.dataset.theme = state.dark ? 'dark' : 'light'; }, [state.dark]);
   useEffect(() => {
@@ -249,10 +285,10 @@ export default function App() {
             )}
 
             <section className="quick">
-              <button onClick={() => openTx('in')}><span className="q-ic in"><ArrowDown size={20} /></span>Pemasukan</button>
-              <button onClick={() => openTx('out')}><span className="q-ic out"><ArrowUp size={20} /></span>Pengeluaran</button>
-              <button onClick={() => openTx('transfer')}><span className="q-ic tr"><ArrowLeftRight size={20} /></span>Transfer</button>
-              <button onClick={() => openTx('saving')}><span className="q-ic sv"><PiggyBank size={20} /></span>Tabungan</button>
+              <button onClick={() => openTx('in')}><span className="q-ic in"><ArrowDown size={20} /></span><span className="q-label">Pemasukan</span></button>
+              <button onClick={() => openTx('out')}><span className="q-ic out"><ArrowUp size={20} /></span><span className="q-label">Pengeluaran</span></button>
+              <button onClick={() => openTx('transfer')}><span className="q-ic tr"><ArrowLeftRight size={20} /></span><span className="q-label">Transfer</span></button>
+              <button onClick={() => openTx('saving')}><span className="q-ic sv"><PiggyBank size={20} /></span><span className="q-label">Tabungan</span></button>
             </section>
             <button className="btn primary full big scan-btn" onClick={() => setShowScan(true)}>
               <ScanLine size={20} /> Scan Nota — foto, pengeluaran tercatat otomatis
@@ -481,6 +517,7 @@ function TxList({ txs, catName, accName, emptyText, actions }: {
   emptyText: string; actions?: (t: Tx) => React.ReactNode;
 }) {
   const [viewReceipt, setViewReceipt] = useState<Tx | null>(null);
+  useScrollLock(viewReceipt !== null);
   if (!txs.length) return <p className="empty">{emptyText}</p>;
   return (
     <div className="tx-list">
@@ -943,7 +980,7 @@ function Settings({ state, update, setState, setToast, go, back }: {
       </div>
       <div className="brand-card">
         <NotiaLogo size={36} />
-        <div><Wordmark dark /><div className="tagline light">Notia v1.0.3 • Catat pemasukan &amp; pengeluaran harian</div></div>
+        <div><Wordmark dark /><div className="tagline light">Notia v1.0.4 • Catat pemasukan &amp; pengeluaran harian</div></div>
       </div>
       <p className="muted note">Scan nota bekerja di perangkat (OCR lokal). Sinkron Google Sheets bersifat opsional — login dengan akun Google mana pun lewat menu Google Sheets.</p>
     </>
