@@ -240,9 +240,10 @@ Semuanya biner hasil generate dan tidak di-commit. Tanpa argumen, script mencari
 `assets/logo-reference.webp` lalu salinan acuan di
 `~/workspace/user/media_library/image/…b222782a….webp`.
 
-Semua PNG ikon launcher (semua densitas, termasuk varian round dan
-foreground adaptif dengan logo 56% lebar kanvas agar utuh di zona aman
-mask lingkaran/squircle, latar `#EEF7FF`), PNG splash
+Semua PNG ikon launcher (semua densitas, termasuk varian round, dengan
+logo 58% lebar kanvas agar tidak mepet border; foreground adaptif logo
+38,7% kanvas 108dp agar hasil tampil di viewport mask 72dp juga ≈58%
+dan utuh di zona aman mask lingkaran/squircle, latar `#EEF7FF`), PNG splash
 (portrait/landscape semua densitas), dan `assets/icon.png` 1024×1024
 **dihasilkan** dari gambar logo itu dan tidak di-commit:
 
