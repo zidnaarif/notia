@@ -7,14 +7,34 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
+// Signing key TETAP (wajib agar SHA-1 sertifikat stabil untuk OAuth
+// client Android Google — debug keystore bawaan berubah antar mesin
+// build dan membuat login Google gagal error 16).
+// Konfigurasi dibaca dari android/keystore.properties (di-gitignore,
+// JANGAN commit) atau environment variable NOTIA_KEYSTORE_FILE,
+// NOTIA_KEYSTORE_PASSWORD, NOTIA_KEY_ALIAS, NOTIA_KEY_PASSWORD
+// (untuk CI memakai secret). Bila tidak ada, build memakai debug
+// keystore bawaan agar clone publik tetap bisa build — tetapi APK
+// seperti itu TIDAK bisa login Google.
+def keystorePropsFile = rootProject.file('keystore.properties')
+def keystoreProps = new Properties()
+if (keystorePropsFile.exists()) {
+    keystoreProps.load(new FileInputStream(keystorePropsFile))
+}
+def fixedStoreFile = keystoreProps.getProperty('storeFile') ?: System.getenv('NOTIA_KEYSTORE_FILE')
+def fixedStorePassword = keystoreProps.getProperty('storePassword') ?: System.getenv('NOTIA_KEYSTORE_PASSWORD')
+def fixedKeyAlias = keystoreProps.getProperty('keyAlias') ?: System.getenv('NOTIA_KEY_ALIAS')
+def fixedKeyPassword = keystoreProps.getProperty('keyPassword') ?: System.getenv('NOTIA_KEY_PASSWORD')
+def hasFixedSigning = fixedStoreFile && fixedStorePassword && fixedKeyAlias && fixedKeyPassword && file(fixedStoreFile).exists()
+
 android {
     namespace = "id.notia.app"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "id.notia.app"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 5
-        versionName "1.0.4"
+        versionCode 6
+        versionName "1.0.5"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -22,10 +42,28 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (hasFixedSigning) {
+            fixed {
+                storeFile file(fixedStoreFile)
+                storePassword fixedStorePassword
+                keyAlias fixedKeyAlias
+                keyPassword fixedKeyPassword
+            }
+        }
+    }
     buildTypes {
+        debug {
+            if (hasFixedSigning) {
+                signingConfig signingConfigs.fixed
+            }
+        }
         release {
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (hasFixedSigning) {
+                signingConfig signingConfigs.fixed
+            }
         }
     }
 }
