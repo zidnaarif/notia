@@ -277,7 +277,7 @@ export default function App() {
           <>
             <header className="home-head">
               <div className="brand">
-                <NotiaLogo size={46} />
+                <NotiaLogo size={46} light={state.dark} />
                 <div>
                   <Wordmark dark={state.dark} />
                   <div className="tagline">Catat pemasukan &amp; pengeluaran harian</div>
@@ -801,8 +801,8 @@ function More({ go, sample, onScan }: { go: (v: View) => void; sample: boolean; 
   return (
     <>
       <div className="brand-card">
-        <NotiaLogo size={40} />
-        <div><Wordmark dark /><div className="tagline light">Notia • Catat pemasukan &amp; pengeluaran harian</div></div>
+        <NotiaLogo size={40} light />
+        <div><Wordmark dark height={27} /><div className="tagline light">Notia • Catat pemasukan &amp; pengeluaran harian</div></div>
       </div>
       {sample && <p className="warn-box">Data contoh sedang aktif. Hapus lewat Pengaturan → Hapus Semua Data bila mau mulai dari nol.</p>}
       <button className="menu-item" onClick={onScan}>
@@ -1162,8 +1162,8 @@ function Settings({ state, update, setState, setToast, go, back }: {
         }}>Hapus Semua Data</button>
       </div>
       <div className="brand-card">
-        <NotiaLogo size={36} />
-        <div><Wordmark dark /><div className="tagline light">Notia v1.0.6 • Catat pemasukan &amp; pengeluaran harian</div></div>
+        <NotiaLogo size={36} light />
+        <div><Wordmark dark height={25} /><div className="tagline light">Notia v1.0.7 • Catat pemasukan &amp; pengeluaran harian</div></div>
       </div>
       <p className="muted note">Scan nota bekerja di perangkat (OCR lokal). Sinkron Google Sheets bersifat opsional — login dengan akun Google mana pun lewat menu Google Sheets.</p>
     </>
