@@ -71,6 +71,17 @@ core dari paket npm `tesseract.js` / `tesseract.js-core`, lalu mengunduh data
 bahasa dari repositori `tesseract-ocr/tessdata_fast` ke `public/tesseract/`
 (ter-gitignore). Setelah itu OCR berjalan sepenuhnya di perangkat.
 
+Font default aplikasi adalah **Poppins** (bobot 400, 500, 600, 700, 800)
+yang dibundel lokal agar berjalan offline. File woff2-nya tidak di-commit;
+siapkan sebelum build web/APK:
+
+```bash
+npm run assets:fonts
+```
+
+Perintah itu menjalankan `scripts/fetch-fonts.mjs`: mengunduh woff2 subset
+latin dari Google Fonts resmi ke `public/fonts/` (ter-gitignore).
+
 ## Google Sheets: menyiapkan login Google (multi-pengguna)
 
 Login Google membutuhkan OAuth client milik pengembang aplikasi. Satu
@@ -78,6 +89,13 @@ Login Google membutuhkan OAuth client milik pengembang aplikasi. Satu
 dengan emailnya sendiri dan spreadsheet dibuat di Drive akunnya. Tidak ada
 email, spreadsheet ID, atau kredensial pengguna tertentu yang ditanam di kode,
 dan tidak ada client secret.
+
+Web Client ID **tidak ditampilkan dan tidak diminta di aplikasi**. Nilainya
+ditanam saat build (prebuild) dari environment variable
+`VITE_GOOGLE_WEB_CLIENT_ID`, jadi orang yang menginstall APK tinggal menekan
+**Login Google** dan memilih akunnya — tanpa mengisi apa pun. Client ID
+adalah identitas publik aplikasi, bukan rahasia; nilainya memang ikut terbaca
+di hasil build, dan itu normal untuk OAuth client aplikasi mobile/web.
 
 Langkah di Google Cloud Console:
 
@@ -90,9 +108,22 @@ Langkah di Google Cloud Console:
    sertifikat debug build ini:
    `16:DB:FC:DA:DF:34:45:25:8A:BD:81:82:98:13:EE:93:34:9B:3F:BF`
    (untuk rilis Play Store, tambahkan juga SHA-1 keystore rilis).
-4. Buat **OAuth client ID tipe Web application**, salin Client ID-nya ke
-   aplikasi: **Lainnya → Google Sheets → Web Client ID → Simpan Client ID**.
-5. Login di aplikasi, pilih akun Google mana pun, lalu aktifkan sinkron.
+4. Buat **OAuth client ID tipe Web application**, lalu tanam Client ID-nya
+   saat build (bukan di aplikasi):
+   - **Build lokal:** salin `.env.example` menjadi `.env.local`, isi
+     `VITE_GOOGLE_WEB_CLIENT_ID=<client-id>.apps.googleusercontent.com`,
+     lalu build seperti biasa. `.env.local` ter-gitignore, jadi nilai aslinya
+     tidak ikut ter-commit.
+   - **GitHub Actions:** buat repository variable (atau secret) bernama
+     `GOOGLE_WEB_CLIENT_ID` di **Settings → Secrets and variables → Actions**;
+     workflow meneruskannya sebagai env `VITE_GOOGLE_WEB_CLIENT_ID` saat
+     build web.
+5. Install APK hasil build, login, pilih akun Google mana pun, lalu aktifkan
+   sinkron.
+
+Bila Client ID belum terisi saat build, halaman Google Sheets menampilkan
+status bahwa login Google belum dikonfigurasi pada build tersebut (tanpa
+kolom isian), dan fitur lain tetap jalan penuh.
 
 Token akses hanya dipakai selama sesi; tidak disimpan di backup JSON atau log.
 
@@ -173,6 +204,7 @@ notia-app/
 │   ├── App.tsx        # UI & halaman utama aplikasi
 │   ├── ScanSheet.tsx  # Scan nota: kamera/galeri, preview, hasil OCR
 │   ├── SheetsPage.tsx # Google Sheets: login multi-akun, sinkron, tarik data
+│   ├── config.ts      # Konfigurasi prebuild (VITE_GOOGLE_WEB_CLIENT_ID)
 │   ├── receipt.ts     # Parser teks nota hasil OCR
 │   ├── ocr.ts         # OCR Tesseract di perangkat (aset lokal)
 │   ├── sheets.ts      # Payload/parser Sheets & konfigurasi per akun
@@ -187,6 +219,7 @@ notia-app/
 ├── scripts/test-logic.mjs               # Uji parser nota, Sheets, ganti akun
 ├── android/           # Project Android (Capacitor)
 ├── capacitor.config.ts
+├── .env.example       # Contoh env build (tanpa nilai asli)
 └── .github/workflows/build-apk.yml
 ```
 
