@@ -4,8 +4,11 @@
 // - Tarik data Sheets -> aplikasi selalu manual dengan pratinjau + konfirmasi.
 // - Konfigurasi disimpan PER EMAIL akun Google yang login, jadi berganti
 //   akun tidak memakai spreadsheet milik akun sebelumnya.
-// - Token akses hanya hidup di memori selama sesi; tidak disimpan di
-//   state, backup JSON, atau log.
+// - Token akses hanya hidup di memori aplikasi; tidak disimpan di state,
+//   backup JSON, atau log. Koneksi bertahan antar buka-tutup aplikasi
+//   lewat sesi Google yang disimpan plugin login di penyimpanan privat
+//   perangkat dan disambungkan ulang otomatis saat aplikasi dibuka
+//   (lihat src/googleAuth.ts), selama pengguna belum Keluar.
 import {
   accountBalance, budgetUsed, defaultState, fmtDate, monthTotals, rp, todayISO, uid,
 } from './store.ts';
@@ -63,6 +66,25 @@ export function withCurrentAccount(
     },
   };
   return { state: next, config, isNewAccount: !existing };
+}
+
+/**
+ * Keputusan penyambungan ulang otomatis saat aplikasi dibuka:
+ * sambung hanya bila ada email tersimpan (pengguna belum Keluar),
+ * build terkonfigurasi, platform native, dan belum ada token sesi ini.
+ * Setelah Keluar currentEmail kosong, jadi tidak pernah menyambung lagi
+ * sampai pengguna login manual.
+ */
+export function shouldAutoReconnect(opts: {
+  currentEmail?: string;
+  configured: boolean;
+  nativePlatform: boolean;
+  hasToken: boolean;
+}): boolean {
+  return Boolean(opts.currentEmail?.trim())
+    && opts.configured
+    && opts.nativePlatform
+    && !opts.hasToken;
 }
 
 export function withAccountConfig(
