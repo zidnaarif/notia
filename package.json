@@ -1,7 +1,7 @@
 {
   "name": "notia",
   "private": true,
-  "version": "1.0.5",
+  "version": "1.0.6",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "cap:sync": "npm run build && cap sync android",
     "android:open": "cap open android",
-    "android:apk": "npm run assets:ocr && npm run assets:fonts && npm run assets:android && npm run build && npx cap sync android && cd android && ./gradlew assembleDebug",
+    "android:apk": "npm run assets:logo && npm run assets:ocr && npm run assets:fonts && npm run assets:android && npm run build && npx cap sync android && cd android && ./gradlew assembleDebug",
+    "assets:logo": "node scripts/crop-logo.mjs",
     "assets:android": "node scripts/generate-android-assets.mjs",
     "assets:ocr": "node scripts/fetch-ocr-assets.mjs",
     "test:logic": "node --experimental-strip-types scripts/test-logic.mjs",
