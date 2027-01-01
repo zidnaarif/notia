@@ -25,8 +25,8 @@ export interface SheetsAccountConfig {
   lastError?: string;
 }
 export interface SheetsConfig {
-  /** Web Client ID OAuth milik pengembang aplikasi (satu untuk semua pengguna). */
-  clientId: string;
+  /** Web Client ID OAuth TIDAK disimpan di data pengguna: nilainya ditanam
+   *  saat build dari VITE_GOOGLE_WEB_CLIENT_ID (lihat src/config.ts). */
   currentEmail?: string;
   accounts: Record<string, SheetsAccountConfig>;
 }
@@ -71,7 +71,7 @@ export function defaultState(): NotiaState {
     ],
     transactions: [], budgets: [], liabilities: [], debts: [], recurring: [],
     dark: false, readNotifs: [], sample: false,
-    sheets: { clientId: '', accounts: {} },
+    sheets: { accounts: {} },
   };
 }
 
