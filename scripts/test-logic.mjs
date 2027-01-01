@@ -5,9 +5,10 @@ import assert from 'node:assert/strict';
 import { parseReceiptText } from '../src/receipt.ts';
 import {
   applyImport, buildSheetsPayload, extractSpreadsheetId, getAccountConfig,
-  parseSheetsData, previewImport, withAccountConfig, withCurrentAccount,
+  parseSheetsData, previewImport, shouldAutoReconnect, withAccountConfig, withCurrentAccount,
 } from '../src/sheets.ts';
-import { defaultState } from '../src/store.ts';
+import { accountBalance, defaultState, normalizeImportedState } from '../src/store.ts';
+import { chartBuckets, periodRange, totalsInRange } from '../src/period.ts';
 
 let passed = 0;
 const check = (name, fn) => { fn(); passed++; console.log(`ok - ${name}`); };
@@ -156,6 +157,163 @@ check('ganti akun: konfigurasi per email terpisah, data lokal utuh', () => {
   assert.equal(r.config.spreadsheetId, 'sheet-milik-a');
   assert.equal(getAccountConfig(r.state, 'pengguna.b@example.com').spreadsheetId, 'sheet-milik-b');
   assert.equal(r.state.transactions.length, txBefore);
+});
+
+// ---------- Impor backup Notia Space (web) -> skema APK ----------
+check('impor Space: akun/kategori/transaksi/anggaran terpetakan, saldo terjaga, tanpa NaN', () => {
+  const spaceBackup = {
+    accounts: [
+      { id: 'a-bank', name: 'Bank Contoh', kind: 'bank', initialBalance: 1000000, isSample: false },
+      { id: 'a-ewallet', name: 'E-Wallet Contoh', kind: 'ewallet', initialBalance: 250000 },
+      { id: 'a-cash', name: 'Dompet Contoh', kind: 'cash', initialBalance: 'Rp50.000' },
+      { id: 'a-rusak', name: 'Akun Rusak', kind: 'aneh', initialBalance: 'bukan angka' },
+    ],
+    categories: [
+      { id: 'c-gaji', name: 'Gaji', type: 'income', sortOrder: 0 },
+      { id: 'c-makan', name: 'Makan & Minum', type: 'expense', sortOrder: 0 },
+      { id: 'c-lain-in', name: 'Lainnya', type: 'income', sortOrder: 1 },
+      { id: 'c-lain-out', name: 'Lainnya', type: 'expense', sortOrder: 1 },
+    ],
+    transactions: [
+      { id: 't-1', type: 'income', amount: 500000, category: 'gaji', accountId: 'a-bank', date: '2027-01-01', title: 'Gaji Januari', note: 'dari kantor' },
+      { id: 't-2', type: 'expense', amount: 69850, category: 'Makan & Minum', accountId: 'a-ewallet', date: '2027-01-02', title: 'Warung Contoh' },
+      { id: 't-3', type: 'expense', amount: 45000, category: 'Coffee & Cafe', accountId: 'a-cash', date: '2027-01-03', note: 'Ngopi' },
+      { id: 't-4', type: 'transfer', amount: 100000, accountId: 'a-bank', toAccountId: 'a-ewallet', date: '2027-01-04', title: 'Top up' },
+      { id: 't-5', type: 'income', amount: 'bukan angka', category: 'Lainnya', accountId: 'a-bank', date: '2027-01-05' },
+    ],
+    budgets: [{ id: 'b-1', category: 'Makan & Minum', amount: 1500000 }],
+    liabilities: [{ id: 'l-1', name: 'Cicilan Contoh', totalAmount: 12000000, paidAmount: 3000000, dueDate: '2027-02-01' }],
+    debts: [{ id: 'd-1', name: 'Teman Contoh', type: 'receivable', amount: 200000, paid: 50000, dueDate: '2027-02-15' }],
+    recurring: [{ id: 'r-1', name: 'Listrik', type: 'expense', amount: 200000, category: 'Tagihan', accountId: 'a-bank', frequency: 'monthly', nextDate: '2027-02-01' }],
+    googleSheets: { enabled: true, spreadsheetId: 'sheet-space' },
+    notificationReads: { 'notif-1': true, 'notif-2': false },
+  };
+  const s = normalizeImportedState(spaceBackup);
+  assert.ok(s);
+  // Akun: kind -> type, initialBalance -> initial, invalid -> 0
+  assert.deepEqual(s.accounts.map((a) => [a.type, a.initial]), [
+    ['Bank', 1000000], ['E-Wallet', 250000], ['Tunai', 50000], ['Bank', 0],
+  ]);
+  // Kategori: type -> kind, sortOrder -> order
+  assert.equal(s.categories.find((c) => c.id === 'c-gaji').kind, 'in');
+  assert.equal(s.categories.find((c) => c.id === 'c-makan').kind, 'out');
+  // Transaksi: type terpetakan, nama kategori -> categoryId (case-insensitive,
+  // 'Lainnya' pemasukan tidak tertukar dengan 'Lainnya' pengeluaran),
+  // kategori tak dikenal dibuat baru, title+note digabung
+  const tx = Object.fromEntries(s.transactions.map((t) => [t.id, t]));
+  assert.equal(tx['t-1'].type, 'in');
+  assert.equal(tx['t-1'].categoryId, 'c-gaji');
+  assert.equal(tx['t-1'].note, 'Gaji Januari — dari kantor');
+  assert.equal(tx['t-2'].type, 'out');
+  assert.equal(tx['t-2'].categoryId, 'c-makan');
+  const coffee = s.categories.find((c) => c.name === 'Coffee & Cafe');
+  assert.ok(coffee && coffee.kind === 'out' && tx['t-3'].categoryId === coffee.id);
+  assert.equal(tx['t-4'].type, 'transfer');
+  assert.equal(tx['t-4'].toAccountId, 'a-ewallet');
+  assert.equal(tx['t-5'].categoryId, 'c-lain-in');
+  assert.equal(tx['t-5'].amount, 0);
+  // Anggaran nama kategori -> categoryId; cicilan/hutang/berulang terpetakan
+  assert.equal(s.budgets[0].categoryId, 'c-makan');
+  assert.equal(s.budgets[0].amount, 1500000);
+  assert.deepEqual([s.liabilities[0].total, s.liabilities[0].paid], [12000000, 3000000]);
+  assert.equal(s.debts[0].kind, 'piutang');
+  assert.equal(s.recurring[0].freq, 'bulanan');
+  assert.equal(s.recurring[0].type, 'out');
+  // googleSheets Space tidak dibawa; notificationReads terpetakan
+  assert.deepEqual(s.sheets, { currentEmail: undefined, accounts: {} });
+  assert.deepEqual(s.readNotifs, ['notif-1']);
+  // Saldo terjaga persis dan tidak ada NaN di mana pun
+  assert.equal(accountBalance(s, 'a-bank'), 1000000 + 500000 - 100000);
+  assert.equal(accountBalance(s, 'a-ewallet'), 250000 - 69850 + 100000);
+  assert.equal(accountBalance(s, 'a-cash'), 50000 - 45000);
+  assert.ok(!JSON.stringify(s).includes('NaN'));
+  for (const a of s.accounts) assert.ok(Number.isFinite(accountBalance(s, a.id)));
+});
+check('impor APK rusak sebagian: angka invalid jadi 0, tidak ada NaN', () => {
+  const s = normalizeImportedState({
+    accounts: [{ id: 'a1', name: 'BSI', type: 'Bank' }], // initial hilang
+    categories: [{ id: 'c1', name: 'Gaji', kind: 'in', order: 'x' }],
+    transactions: [
+      { id: 't1', type: 'in', amount: null, categoryId: 'c1', accountId: 'a1', date: '2027-01-01', note: '' },
+      { id: 't2', type: 'out', amount: 'Rp25.000', categoryId: 'tidak-ada', accountId: 'tidak-ada', date: '02/01/2027', note: 'Uji' },
+    ],
+    budgets: [{ id: 'b1', categoryId: 'c1', amount: undefined }],
+    sheets: { currentEmail: 'a@example.com', accounts: { 'a@example.com': { email: 'a@example.com', spreadsheetId: 'sheet-a', enabled: true } } },
+  });
+  assert.ok(s);
+  assert.equal(s.accounts[0].initial, 0);
+  assert.equal(s.transactions[0].amount, 0);
+  assert.equal(s.transactions[1].amount, 25000);
+  assert.equal(s.transactions[1].accountId, 'a1'); // akun tak dikenal -> akun pertama
+  assert.equal(s.transactions[1].date, '2027-01-02');
+  assert.equal(accountBalance(s, 'a1'), -25000);
+  assert.equal(s.sheets.accounts['a@example.com'].spreadsheetId, 'sheet-a');
+  assert.ok(!JSON.stringify(s).includes('NaN'));
+  assert.equal(normalizeImportedState({ halo: 'dunia' }), null);
+  assert.equal(normalizeImportedState(null), null);
+});
+
+// ---------- Auto-reconnect Google saat aplikasi dibuka ----------
+check('auto-reconnect: ada email & belum logout -> sambung; sudah logout -> tidak', () => {
+  const base = { configured: true, nativePlatform: true, hasToken: false };
+  // Login pernah berhasil, aplikasi ditutup lalu dibuka lagi.
+  assert.equal(shouldAutoReconnect({ ...base, currentEmail: 'a@example.com' }), true);
+  // Setelah Keluar currentEmail dikosongkan: tidak menyambung otomatis.
+  assert.equal(shouldAutoReconnect({ ...base, currentEmail: undefined }), false);
+  assert.equal(shouldAutoReconnect({ ...base, currentEmail: '  ' }), false);
+  // Sudah ada token sesi ini / build belum terkonfigurasi / bukan native.
+  assert.equal(shouldAutoReconnect({ ...base, currentEmail: 'a@example.com', hasToken: true }), false);
+  assert.equal(shouldAutoReconnect({ ...base, currentEmail: 'a@example.com', configured: false }), false);
+  assert.equal(shouldAutoReconnect({ ...base, currentEmail: 'a@example.com', nativePlatform: false }), false);
+});
+
+// ---------- Periode ringkasan/statistik menggerakkan grafik ----------
+check('periode: bucket & total berubah mengikuti harian/mingguan/bulanan/kuartalan/rentang', () => {
+  const ref = new Date(2027, 0, 15); // 15 Jan 2027 (Jumat), kuartal 1
+  const txs = [
+    { id: 'a', type: 'in', amount: 100000, accountId: 'x', date: '2027-01-15', note: '' },
+    { id: 'b', type: 'out', amount: 40000, accountId: 'x', date: '2027-01-15', note: '' },
+    { id: 'c', type: 'out', amount: 30000, accountId: 'x', date: '2027-01-10', note: '' },
+    { id: 'd', type: 'in', amount: 200000, accountId: 'x', date: '2027-01-02', note: '' },
+    { id: 'e', type: 'out', amount: 50000, accountId: 'x', date: '2027-02-20', note: '' },
+    { id: 'f', type: 'in', amount: 999000, accountId: 'x', date: '2026-12-31', note: '' },
+  ];
+  const sum = (buckets) => buckets.reduce((s, b) => [s[0] + b.income, s[1] + b.expense], [0, 0]);
+
+  // Harian: hanya hari ini, 1 bucket
+  let buckets = chartBuckets(txs, 'harian', ref);
+  assert.equal(buckets.length, 1);
+  assert.deepEqual(sum(buckets), [100000, 40000]);
+  assert.deepEqual(totalsInRange(txs, periodRange('harian', ref)), { income: 100000, expense: 40000, net: 60000 });
+
+  // Mingguan: 7 hari terakhir per hari (9–15 Jan), transaksi 2 Jan di luar
+  buckets = chartBuckets(txs, 'mingguan', ref);
+  assert.equal(buckets.length, 7);
+  assert.deepEqual(sum(buckets), [100000, 70000]);
+  assert.equal(buckets[6].label, 'Jum'); // 15 Jan 2027 hari Jumat
+  assert.equal(buckets[6].income, 100000);
+
+  // Bulanan: Januari per minggu; Februari & Desember tidak ikut
+  buckets = chartBuckets(txs, 'bulanan', ref);
+  assert.deepEqual(buckets.map((b) => b.label), ['Mg 1', 'Mg 2', 'Mg 3', 'Mg 4', 'Mg 5']);
+  assert.deepEqual(sum(buckets), [300000, 70000]);
+  assert.equal(buckets[0].income, 200000); // 2 Jan di Mg 1
+  assert.equal(buckets[2].income, 100000); // 15 Jan di Mg 3
+
+  // Kuartalan: Jan–Mar per bulan; pengeluaran Februari masuk bucket Feb
+  buckets = chartBuckets(txs, 'kuartalan', ref);
+  assert.deepEqual(buckets.map((b) => b.label), ['Jan', 'Feb', 'Mar']);
+  assert.deepEqual(sum(buckets), [300000, 120000]);
+  assert.equal(buckets[1].expense, 50000);
+
+  // Rentang kustom 1–31 Jan sama dengan bulanan; rentang terbalik ditukar
+  const custom = { from: '2027-01-01', to: '2027-01-31' };
+  assert.deepEqual(sum(chartBuckets(txs, 'rentang', ref, custom)), [300000, 70000]);
+  assert.deepEqual(periodRange('rentang', ref, { from: '2027-01-31', to: '2027-01-01' }), custom);
+  // Maks grafik mengikuti periode: harian 100rb, bulanan 200rb
+  const maxOf = (p, c) => Math.max(...chartBuckets(txs, p, ref, c).flatMap((b) => [b.income, b.expense]));
+  assert.equal(maxOf('harian'), 100000);
+  assert.equal(maxOf('bulanan'), 200000);
 });
 
 console.log(`\nSemua ${passed} uji logika lolos.`);
