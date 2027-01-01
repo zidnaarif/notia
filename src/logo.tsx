@@ -1,13 +1,17 @@
-// Logo Notia memakai GAMBAR hasil potongan gambar acuan resmi Konsep 1
-// (scripts/crop-logo.mjs -> public/logo-notia.png, latar transparan),
-// bukan gambar ulang SVG, agar persis dengan acuan.
-export function NotiaLogo({ size = 44 }: { size?: number }) {
+// Logo & wordmark Notia memakai GAMBAR hasil potongan gambar acuan resmi
+// Konsep 1 (scripts/crop-logo.mjs, latar transparan), bukan gambar ulang
+// SVG/teks, agar persis dengan acuan.
+// - logo-notia.png / wordmark-notia.png: navy, untuk latar terang
+// - logo-notia-light.png / wordmark-notia-light.png: varian biru terang +
+//   tulisan putih dari kartu gelap acuan, transparan tanpa alas putih,
+//   untuk kartu brand biru tua & tema gelap
+export function NotiaLogo({ size = 44, light }: { size?: number; light?: boolean }) {
   return (
     <img
       className="logo-img"
-      src="/logo-notia.png"
+      src={light ? '/logo-notia-light.png' : '/logo-notia.png'}
       alt="Logo Notia"
-      width={Math.round(size * 1.036)}
+      width={Math.round(size * 1.04)}
       height={size}
       style={{ flex: 'none', objectFit: 'contain' }}
       draggable={false}
@@ -15,10 +19,15 @@ export function NotiaLogo({ size = 44 }: { size?: number }) {
   );
 }
 
-export function Wordmark({ dark }: { dark?: boolean }) {
+export function Wordmark({ dark, height = 30 }: { dark?: boolean; height?: number }) {
   return (
-    <span className="wordmark" style={{ color: dark ? '#EEF7FF' : '#062A4A' }}>
-      Not<span className="wordmark-i">i</span>a
-    </span>
+    <img
+      className="wordmark-img"
+      src={dark ? '/wordmark-notia-light.png' : '/wordmark-notia.png'}
+      alt="Notia"
+      height={height}
+      style={{ height, width: 'auto', display: 'block' }}
+      draggable={false}
+    />
   );
 }
