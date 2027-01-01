@@ -110,7 +110,7 @@ check('impor Gabungkan: duplikat dilewati, tarik dua kali tidak menggandakan', (
 check('impor Ganti Semua: data mengikuti isi sheet, konfigurasi Sheets dipertahankan', () => {
   const state = sampleState();
   state.sheets = {
-    clientId: 'abc.apps.googleusercontent.com', currentEmail: 'a@example.com',
+    currentEmail: 'a@example.com',
     accounts: { 'a@example.com': { email: 'a@example.com', spreadsheetId: 'sheet-a', enabled: true } },
   };
   const parsed = parseSheetsData(buildSheetsPayload(sampleState()));
