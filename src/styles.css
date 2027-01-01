@@ -301,6 +301,8 @@ p { margin: 6px 0; }
 .h3-ic { display: flex; align-items: center; gap: 8px; }
 .h3-ic svg { color: var(--blue); flex: none; }
 .io-label { display: inline-flex; align-items: center; gap: 4px; }
+.io-arrow-in { color: #69f0ae; }
+.io-arrow-out { color: #ff8a80; }
 .back-link, .receipt-link { display: inline-flex; align-items: center; gap: 5px; }
 .receipt-link { color: var(--blue700); font-weight: 600; font-size: 13px; padding: 2px 0; }
 :root[data-theme='dark'] .receipt-link { color: var(--blue300); }
