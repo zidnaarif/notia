@@ -231,10 +231,12 @@ npm run assets:logo -- /path/ke/gambar-acuan.webp
 # atau: NOTIA_LOGO_REFERENCE=/path/ke/gambar-acuan.webp npm run assets:logo
 ```
 
-Hasilnya `public/logo-notia.png` (dipakai header Beranda & kartu brand;
-di tema gelap/kartu brand diberi alas terang halus agar kaki navy tetap
-terbaca) dan `assets/logo-notia.png` (sumber ikon/splash). Keduanya
-biner hasil generate dan tidak di-commit. Tanpa argumen, script mencari
+Hasilnya `public/logo-notia.png` + `public/wordmark-notia.png` (ikon N dan
+tulisan "Notia" navy untuk latar terang), `public/logo-notia-light.png` +
+`public/wordmark-notia-light.png` (varian biru terang + tulisan putih dari
+kartu gelap acuan, transparan tanpa alas kotak putih untuk kartu brand
+biru tua & tema gelap), dan `assets/logo-notia.png` (sumber ikon/splash).
+Semuanya biner hasil generate dan tidak di-commit. Tanpa argumen, script mencari
 `assets/logo-reference.webp` lalu salinan acuan di
 `~/workspace/user/media_library/image/…b222782a….webp`.
 
