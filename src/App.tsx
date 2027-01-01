@@ -7,7 +7,7 @@ import {
   AlertCircle, AlertTriangle, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp,
   BarChart3, Bell, CalendarClock, CheckCircle2, ChevronDown, ChevronRight, ChevronUp,
   Banknote, Eye, EyeOff, FileText, HandCoins, History as HistoryIcon, Home, Info, Landmark, Moon, MoreHorizontal,
-  PiggyBank, Plus, ReceiptText, ScanLine, Settings as SettingsIcon, Sheet, Sun, Tag, Target, TrendingUp,
+  Copy, Pencil, PiggyBank, Plus, ReceiptText, ScanLine, Settings as SettingsIcon, Sheet, Sun, Tag, Target, Trash2, TrendingUp,
   Wallet, X,
 } from 'lucide-react';
 import {
@@ -44,7 +44,9 @@ type Modal =
 
 const TX_LABEL: Record<TxType, string> = { in: 'Pemasukan', out: 'Pengeluaran', transfer: 'Transfer', saving: 'Tabungan' };
 const MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-const PALETTE = ['#062A4A', '#0B5394', '#1E88E5', '#64B5F6', '#BBDEFB', '#2E7CB6', '#7FB8E8'];
+// Palet kategorikal donut: variatif & kontras antar segmen berurutan, harmonis dgn Sky Blue.
+const PALETTE = ['#1E88E5', '#FF7043', '#26A69A', '#AB47BC', '#EF5350', '#66BB6A',
+  '#FFA726', '#5C6BC0', '#EC407A', '#8D6E63', '#26C6DA', '#9CCC65'];
 
 async function saveFile(name: string, content: string, mime: string) {
   if (Capacitor.isNativePlatform()) {
@@ -563,25 +565,30 @@ function Donut({ items, centerLabel, centerValue }: {
 }) {
   const total = items.reduce((s, i) => s + Math.max(0, i.value), 0);
   if (!total) return <p className="empty">Belum ada distribusi data pada periode ini.</p>;
-  const R = 52, C = 2 * Math.PI * R;
+  const R = 54, C = 2 * Math.PI * R;
+  const shown = items.filter((i) => i.value > 0);
+  // Font angka tengah menyesuaikan panjang nominal agar muat di lubang donut (diameter dalam 92 unit).
+  const valueFont = Math.min(15, 84 / (centerValue.length * 0.6));
   let offset = 0;
   return (
     <div className="donut-wrap">
       <svg viewBox="0 0 140 140" className="donut">
-        {items.filter((i) => i.value > 0).map((i, idx) => {
+        <circle cx="70" cy="70" r={R} fill="none" className="donut-track" strokeWidth="16" />
+        {shown.map((i, idx) => {
           const frac = i.value / total;
+          const gap = shown.length > 1 ? 2 : 0;
           const el = (
-            <circle key={i.label} cx="70" cy="70" r={R} fill="none" stroke={PALETTE[idx % PALETTE.length]} strokeWidth="20"
-              strokeDasharray={`${frac * C} ${C}`} strokeDashoffset={-offset * C} transform="rotate(-90 70 70)" />
+            <circle key={i.label} cx="70" cy="70" r={R} fill="none" stroke={PALETTE[idx % PALETTE.length]} strokeWidth="16"
+              strokeDasharray={`${Math.max(frac * C - gap, 0.5)} ${C}`} strokeDashoffset={-offset * C} transform="rotate(-90 70 70)" />
           );
           offset += frac;
           return el;
         })}
-        <text x="70" y="66" textAnchor="middle" className="donut-label">{centerLabel}</text>
-        <text x="70" y="84" textAnchor="middle" className="donut-value">{centerValue}</text>
+        <text x="70" y="64" textAnchor="middle" className="donut-label">{centerLabel}</text>
+        <text x="70" y="83" textAnchor="middle" className="donut-value" style={{ fontSize: valueFont }}>{centerValue}</text>
       </svg>
       <ul className="donut-legend">
-        {items.filter((i) => i.value > 0).map((i, idx) => (
+        {shown.map((i, idx) => (
           <li key={i.label}><i className="dot" style={{ background: PALETTE[idx % PALETTE.length] }} />{i.icon} {i.label}<b>{Math.round((i.value / total) * 100)}%</b></li>
         ))}
       </ul>
@@ -782,8 +789,8 @@ function Accounts({ state, onAdd, onEdit, onDelete }: { state: NotiaState; onAdd
           <div className="account-side">
             <strong className={`account-balance ${accountBalance(state, a.id) < 0 ? 'neg' : ''}`}>{rp(accountBalance(state, a.id))}</strong>
             <span className="account-actions">
-              <button className="outline-btn edit" onClick={() => onEdit(a.id)}>Ubah</button>
-              <button className="outline-btn delete" onClick={() => { if (confirm(`Hapus akun "${a.name}"? Transaksi yang memakai akun ini tetap ada tapi akunnya hilang.`)) onDelete(a.id); }}>Hapus</button>
+              <button className="action-icon-btn edit" aria-label="Ubah" title="Ubah" onClick={() => onEdit(a.id)}><Pencil size={20} /></button>
+              <button className="action-icon-btn delete" aria-label="Hapus" title="Hapus" onClick={() => { if (confirm(`Hapus akun "${a.name}"? Transaksi yang memakai akun ini tetap ada tapi akunnya hilang.`)) onDelete(a.id); }}><Trash2 size={20} /></button>
             </span>
           </div>
         </div>
@@ -889,9 +896,9 @@ function History({ state, catName, accName, onEdit, onDelete, onDuplicate, back 
       <TxList txs={txs} catName={catName} accName={accName} emptyText="Tidak ada transaksi yang cocok."
         actions={(t) => (
           <span className="tx-actions">
-            <button className="outline-btn edit" onClick={() => onEdit(t.id)}>Ubah</button>
-            <button className="outline-btn edit" onClick={() => onDuplicate(t)}>Duplikasi</button>
-            <button className="outline-btn delete" onClick={() => { if (confirm('Hapus transaksi ini? Saldo akan terkoreksi.')) onDelete(t.id); }}>Hapus</button>
+            <button className="action-icon-btn edit" aria-label="Ubah" title="Ubah" onClick={() => onEdit(t.id)}><Pencil size={20} /></button>
+            <button className="action-icon-btn edit" aria-label="Duplikasi" title="Duplikasi" onClick={() => onDuplicate(t)}><Copy size={20} /></button>
+            <button className="action-icon-btn delete" aria-label="Hapus" title="Hapus" onClick={() => { if (confirm('Hapus transaksi ini? Saldo akan terkoreksi.')) onDelete(t.id); }}><Trash2 size={20} /></button>
           </span>
         )} />
     </>
@@ -917,8 +924,8 @@ function Budgets({ state, catName, onAdd, onEdit, onDelete, back }: {
               {pct >= 100 ? `Melebihi anggaran sebesar ${rp(used - b.amount)}!` : pct >= 90 ? `Hampir habis, sisa ${rp(b.amount - used)}.` : pct >= 80 ? `Mendekati batas, sisa ${rp(b.amount - used)}.` : `Sisa ${rp(b.amount - used)} bulan ini.`}
             </p>
             <span className="row-gap small">
-              <button className="outline-btn edit" onClick={() => onEdit(b.id)}>Ubah</button>
-              <button className="outline-btn delete" onClick={() => { if (confirm('Hapus anggaran ini?')) onDelete(b.id); }}>Hapus</button>
+              <button className="action-icon-btn edit" aria-label="Ubah" title="Ubah" onClick={() => onEdit(b.id)}><Pencil size={20} /></button>
+              <button className="action-icon-btn delete" aria-label="Hapus" title="Hapus" onClick={() => { if (confirm('Hapus anggaran ini?')) onDelete(b.id); }}><Trash2 size={20} /></button>
             </span>
           </div>
         );
@@ -943,8 +950,8 @@ function Liabilities({ state, onAdd, onEdit, onDelete, back }: {
             <div className="progress"><div style={{ width: `${pct}%` }} /></div>
             <p className="muted">Terbayar {rp(l.paid)} dari {rp(l.total)} ({pct}%) · jatuh tempo {fmtDate(l.dueDate)}</p>
             <span className="row-gap small">
-              <button className="outline-btn edit" onClick={() => onEdit(l.id)}>Ubah / Catat Pembayaran</button>
-              <button className="outline-btn delete" onClick={() => { if (confirm('Hapus cicilan ini?')) onDelete(l.id); }}>Hapus</button>
+              <button className="action-icon-btn edit" aria-label="Ubah / Catat Pembayaran" title="Ubah / Catat Pembayaran" onClick={() => onEdit(l.id)}><Pencil size={20} /></button>
+              <button className="action-icon-btn delete" aria-label="Hapus" title="Hapus" onClick={() => { if (confirm('Hapus cicilan ini?')) onDelete(l.id); }}><Trash2 size={20} /></button>
             </span>
           </div>
         );
@@ -967,8 +974,8 @@ function Debts({ state, onAdd, onEdit, onDelete, back }: {
             <div className="card-head"><strong>{d.kind === 'hutang' ? 'Hutang' : 'Piutang'} · {d.name}</strong><span>Sisa {rp(sisa)}</span></div>
             <p className="muted">Total {rp(d.total)} · sudah dibayar {rp(d.paid)} · jatuh tempo {fmtDate(d.dueDate)}</p>
             <span className="row-gap small">
-              <button className="outline-btn edit" onClick={() => onEdit(d.id)}>Ubah / Pembayaran Sebagian</button>
-              <button className="outline-btn delete" onClick={() => { if (confirm('Hapus catatan ini?')) onDelete(d.id); }}>Hapus</button>
+              <button className="action-icon-btn edit" aria-label="Ubah / Pembayaran Sebagian" title="Ubah / Pembayaran Sebagian" onClick={() => onEdit(d.id)}><Pencil size={20} /></button>
+              <button className="action-icon-btn delete" aria-label="Hapus" title="Hapus" onClick={() => { if (confirm('Hapus catatan ini?')) onDelete(d.id); }}><Trash2 size={20} /></button>
             </span>
           </div>
         );
@@ -992,8 +999,8 @@ function RecurringPage({ state, catName, accName, onAdd, onEdit, onDelete, onApp
           <p className="muted">{TX_LABEL[r.type]} · {catName(r.categoryId)} · {accName(r.accountId)} · {r.freq} · berikutnya {fmtDate(r.nextDate)}</p>
           <span className="row-gap small">
             <button className="btn primary small-btn" onClick={() => onApply(r)}>Terapkan Sekarang</button>
-            <button className="outline-btn edit" onClick={() => onEdit(r.id)}>Ubah</button>
-            <button className="outline-btn delete" onClick={() => { if (confirm('Hapus jadwal ini?')) onDelete(r.id); }}>Hapus</button>
+            <button className="action-icon-btn edit" aria-label="Ubah" title="Ubah" onClick={() => onEdit(r.id)}><Pencil size={20} /></button>
+            <button className="action-icon-btn delete" aria-label="Hapus" title="Hapus" onClick={() => { if (confirm('Hapus jadwal ini?')) onDelete(r.id); }}><Trash2 size={20} /></button>
           </span>
         </div>
       ))}
@@ -1086,8 +1093,8 @@ function Categories({ state, update, setToast, back }: {
           <span className="row-gap small">
             <button className="link" aria-label="Naikkan urutan" onClick={() => move(c, -1)}><ChevronUp size={17} /></button>
             <button className="link" aria-label="Turunkan urutan" onClick={() => move(c, 1)}><ChevronDown size={17} /></button>
-            <button className="outline-btn edit" onClick={() => rename(c)}>Ubah</button>
-            <button className="outline-btn delete" onClick={() => remove(c)}>Hapus</button>
+            <button className="action-icon-btn edit" aria-label="Ubah" title="Ubah" onClick={() => rename(c)}><Pencil size={20} /></button>
+            <button className="action-icon-btn delete" aria-label="Hapus" title="Hapus" onClick={() => remove(c)}><Trash2 size={20} /></button>
           </span>
         </div>
       ))}
@@ -1168,7 +1175,7 @@ function Settings({ state, update, setState, setToast, go, back }: {
       </div>
       <div className="brand-card">
         <NotiaLogo size={36} light />
-        <div><Wordmark dark height={25} /><div className="tagline light">Notia v1.0.11 • Catat pemasukan &amp; pengeluaran harian</div></div>
+        <div><Wordmark dark height={25} /><div className="tagline light">Notia v1.0.13 • Catat pemasukan &amp; pengeluaran harian</div></div>
       </div>
       <p className="muted note">Scan nota bekerja di perangkat (OCR lokal). Sinkron Google Sheets bersifat opsional — login dengan akun Google mana pun lewat menu Google Sheets.</p>
     </>
