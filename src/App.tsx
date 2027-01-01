@@ -6,13 +6,13 @@ import { StatusBar, Style } from '@capacitor/status-bar';
 import {
   AlertCircle, AlertTriangle, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp,
   BarChart3, Bell, CalendarClock, CheckCircle2, ChevronDown, ChevronRight, ChevronUp,
-  Eye, EyeOff, FileText, HandCoins, History as HistoryIcon, Home, Info, Landmark, Moon, MoreHorizontal,
+  Banknote, Eye, EyeOff, FileText, HandCoins, History as HistoryIcon, Home, Info, Landmark, Moon, MoreHorizontal,
   PiggyBank, ReceiptText, ScanLine, Settings as SettingsIcon, Sheet, Sun, Tag, Target, TrendingUp,
   Wallet, X,
 } from 'lucide-react';
 import {
   accountBalance, budgetUsed, defaultState, fmtDate, formatInput, inMonth, loadState,
-  monthTotals, parseAmount, rp, sampleState, saveState, todayISO, uid,
+  monthTotals, normalizeImportedState, parseAmount, rp, sampleState, saveState, todayISO, uid,
 } from './store';
 import type {
   Account, AccountType, Budget, Category, Debt, Liability, NotiaState, Recurring, Tx, TxType,
@@ -21,7 +21,16 @@ import { NotiaLogo, Wordmark } from './logo';
 import ScanSheet from './ScanSheet';
 import type { ScanResult } from './ScanSheet';
 import SheetsPage from './SheetsPage';
-import { buildSheetsPayload, getAccountConfig, SheetsApi, withAccountConfig } from './sheets';
+import {
+  buildSheetsPayload, getAccountConfig, SheetsApi, shouldAutoReconnect, withAccountConfig,
+} from './sheets';
+import { googleLoginConfigured } from './config';
+import { reconnectGoogle } from './googleAuth';
+import {
+  chartBuckets, inRange, isoOf, periodLabel, periodRange, PERIODS, PERIOD_LABEL,
+  totalsInRange,
+} from './period';
+import type { DateRange, Period } from './period';
 
 type View = 'home' | 'stats' | 'accounts' | 'more' | 'history' | 'budgets' | 'liabilities' | 'debts' | 'recurring' | 'categories' | 'settings' | 'sheets';
 type Modal =
@@ -128,10 +137,17 @@ export default function App() {
   const [modal, setModal] = useState<Modal>(null);
   const [showNotif, setShowNotif] = useState(false);
   const [hideSaldo, setHideSaldo] = useState(false);
-  const [period, setPeriod] = useState<'harian' | 'mingguan' | 'bulanan' | 'kuartalan'>('bulanan');
+  const [period, setPeriod] = useState<Period>('bulanan');
+  const [customRange, setCustomRange] = useState<DateRange>(() => {
+    const ref = new Date();
+    return { from: isoOf(new Date(ref.getFullYear(), ref.getMonth(), 1)), to: isoOf(ref) };
+  });
   const [toast, setToast] = useState('');
   const [showScan, setShowScan] = useState(false);
   const [sheetsToken, setSheetsToken] = useState<string | null>(null);
+  const [sheetsConn, setSheetsConn] = useState<'idle' | 'reconnecting' | 'failed'>('idle');
+  const [sheetsConnError, setSheetsConnError] = useState('');
+  const reconnectTried = useRef(false);
   const lastSyncedHash = useRef('');
 
   useScrollLock(showNotif || modal !== null || showScan);
@@ -147,7 +163,34 @@ export default function App() {
       } catch { /* status bar tetap aman lewat safe-area CSS */ }
     })();
   }, [state.dark]);
+  // Sambungkan ulang Google otomatis saat aplikasi dibuka, bila pengguna
+  // belum Keluar (currentEmail tersimpan). Senyap tanpa pemilih akun;
+  // setelah Keluar currentEmail kosong sehingga tidak menyambung lagi.
+  useEffect(() => {
+    if (reconnectTried.current) return;
+    const email = state.sheets.currentEmail;
+    if (!shouldAutoReconnect({
+      currentEmail: email,
+      configured: googleLoginConfigured,
+      nativePlatform: Capacitor.isNativePlatform(),
+      hasToken: Boolean(sheetsToken),
+    })) return;
+    reconnectTried.current = true;
+    setSheetsConn('reconnecting');
+    setSheetsConnError('');
+    reconnectGoogle(email!)
+      .then((token) => { setSheetsToken(token); setSheetsConn('idle'); })
+      .catch((e: unknown) => {
+        setSheetsConn('failed');
+        setSheetsConnError(e instanceof Error ? e.message : String(e));
+      });
+    // Hanya sekali saat aplikasi dibuka; state awal adalah penentunya.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Sinkron otomatis aplikasi -> Sheets setiap data berubah (bila aktif & login).
+  // Saat token baru tersambung (termasuk auto-reconnect), efek ini langsung
+  // mengirim keadaan data terakhir, jadi perubahan selama token kosong
+  // ikut terkirim.
   useEffect(() => {
     const email = state.sheets.currentEmail;
     if (!sheetsToken || !email) return;
@@ -159,13 +202,17 @@ export default function App() {
     ]);
     if (dataHash === lastSyncedHash.current) return;
     const timer = setTimeout(() => {
-      lastSyncedHash.current = dataHash;
       const api = new SheetsApi(sheetsToken);
       api.pushAll(cfg.spreadsheetId!, buildSheetsPayload(state))
-        .then(() => update((s) => withAccountConfig(s, {
-          ...getAccountConfig(s, email), lastSyncAt: new Date().toISOString(),
-          lastStatus: 'success', lastError: undefined,
-        })))
+        .then(() => {
+          // Tandai terkirim hanya setelah berhasil; gagal akan dicoba
+          // lagi pada perubahan data / penyambungan berikutnya.
+          lastSyncedHash.current = dataHash;
+          update((s) => withAccountConfig(s, {
+            ...getAccountConfig(s, email), lastSyncAt: new Date().toISOString(),
+            lastStatus: 'success', lastError: undefined,
+          }));
+        })
         .catch((e: unknown) => update((s) => withAccountConfig(s, {
           ...getAccountConfig(s, email), lastSyncAt: new Date().toISOString(),
           lastStatus: 'error', lastError: e instanceof Error ? e.message : String(e),
@@ -185,23 +232,10 @@ export default function App() {
   const unread = notifs.filter((n) => !state.readNotifs.includes(n.id)).length;
   const now = new Date();
 
-  const periodTotals = useMemo(() => {
-    const ref = new Date();
-    const inPeriod = (iso: string) => {
-      const d = new Date(iso + 'T00:00:00');
-      if (period === 'harian') return iso === todayISO();
-      if (period === 'mingguan') return (ref.getTime() - d.getTime()) / 86400000 < 7 && d <= ref;
-      if (period === 'bulanan') return inMonth(iso, ref);
-      return d.getFullYear() === ref.getFullYear() && Math.floor(d.getMonth() / 3) === Math.floor(ref.getMonth() / 3);
-    };
-    let income = 0, expense = 0;
-    for (const t of state.transactions) {
-      if (!inPeriod(t.date)) continue;
-      if (t.type === 'in') income += t.amount;
-      if (t.type === 'out') expense += t.amount;
-    }
-    return { income, expense, net: income - expense };
-  }, [state, period]);
+  const periodTotals = useMemo(
+    () => totalsInRange(state.transactions, periodRange(period, new Date(), customRange)),
+    [state, period, customRange],
+  );
 
   const totalTabungan = state.accounts
     .filter((a) => a.type === 'Tabungan' || a.type === 'Investasi')
@@ -291,18 +325,12 @@ export default function App() {
               <button onClick={() => openTx('saving')}><span className="q-ic sv"><PiggyBank size={20} /></span><span className="q-label">Tabungan</span></button>
             </section>
             <button className="btn primary full big scan-btn" onClick={() => setShowScan(true)}>
-              <ScanLine size={20} /> Scan Nota — foto, pengeluaran tercatat otomatis
+              <ScanLine size={20} /><span className="scan-btn-label">Scan Nota — catat otomatis</span>
             </button>
 
             <section className="card">
-              <div className="card-head"><h3>Ringkasan Keuangan</h3></div>
-              <div className="tabs">
-                {(['harian', 'mingguan', 'bulanan', 'kuartalan'] as const).map((p) => (
-                  <button key={p} className={period === p ? 'tab active' : 'tab'} onClick={() => setPeriod(p)}>
-                    {p[0].toUpperCase() + p.slice(1)}
-                  </button>
-                ))}
-              </div>
+              <div className="card-head"><h3>Ringkasan Keuangan</h3><span className="muted">{periodLabel(period, now, customRange)}</span></div>
+              <PeriodPicker period={period} setPeriod={setPeriod} customRange={customRange} setCustomRange={setCustomRange} />
               <div className="grid2">
                 <div className="stat"><span>Arus Kas Bersih</span><strong className={periodTotals.net < 0 ? 'neg' : 'pos'}>{periodTotals.net >= 0 ? '+' : ''}{rp(periodTotals.net)}</strong></div>
                 <div className="stat"><span>Total Tabungan</span><strong>{rp(totalTabungan)}</strong></div>
@@ -313,7 +341,8 @@ export default function App() {
 
             <section className="card">
               <div className="card-head"><h3>Pemasukan vs Pengeluaran</h3><button className="link" onClick={() => setView('stats')}>Lihat Statistik</button></div>
-              <WeeklyChart state={state} />
+              <p className="muted chart-period">{PERIOD_LABEL[period]} · {periodLabel(period, now, customRange)}</p>
+              <PeriodChart state={state} period={period} customRange={customRange} />
             </section>
 
             <section className="card">
@@ -321,7 +350,7 @@ export default function App() {
               <div className="score-bar"><div style={{ width: `${healthScore}%` }} /></div>
               <dl className="insight">
                 <div><dt>Kategori pengeluaran tertinggi</dt><dd>{topCategory ? `${topCategory.name} (${rp(topCategory.amount)})` : '- (Rp 0)'}</dd></div>
-                <div><dt>Rasio tabungan periode</dt><dd>{mt.income ? `${Math.max(0, Math.round((mt.net / mt.income) * 100))}% dari pemasukan` : '-'}</dd></div>
+                <div><dt>Rasio tabungan periode ({PERIOD_LABEL[period].toLowerCase()})</dt><dd>{periodTotals.income ? `${Math.max(0, Math.round((periodTotals.net / periodTotals.income) * 100))}% dari pemasukan` : '-'}</dd></div>
                 <div><dt>Arus kas bulan ini</dt><dd className={mt.net < 0 ? 'neg' : 'pos'}>{mt.net >= 0 ? '+' : ''}{rp(mt.net)}</dd></div>
               </dl>
             </section>
@@ -334,7 +363,7 @@ export default function App() {
           </>
         )}
 
-        {view === 'stats' && <Stats state={state} catName={catName} totalTabungan={totalTabungan} sisaLiabilitas={sisaLiabilitas} />}
+        {view === 'stats' && <Stats state={state} catName={catName} />}
         {view === 'accounts' && (
           <Accounts state={state} onAdd={() => setModal({ kind: 'account' })} onEdit={(id) => setModal({ kind: 'account', editId: id })}
             onDelete={(id) => update((s) => { s.accounts = s.accounts.filter((a) => a.id !== id); return s; })} />
@@ -387,6 +416,8 @@ export default function App() {
         {view === 'sheets' && (
           <SheetsPage state={state} setState={setState} update={update} setToast={setToast}
             token={sheetsToken} setToken={setSheetsToken} back={() => setView('more')}
+            connStatus={sheetsConn} connError={sheetsConnError}
+            onConnReset={() => { setSheetsConn('idle'); setSheetsConnError(''); }}
             saveBackup={async () => {
               const { sheets: _sheets, ...rest } = state;
               void _sheets;
@@ -452,38 +483,79 @@ export default function App() {
   );
 }
 
-function WeeklyChart({ state }: { state: NotiaState }) {
-  const weeks = [1, 2, 3, 4, 5].map((w) => {
-    let income = 0, expense = 0;
-    for (const t of state.transactions) {
-      if (!inMonth(t.date)) continue;
-      const day = Number(t.date.split('-')[2]);
-      if (Math.min(5, Math.ceil(day / 7)) !== w) continue;
-      if (t.type === 'in') income += t.amount;
-      if (t.type === 'out') expense += t.amount;
-    }
-    return { w, income, expense };
-  });
-  const max = Math.max(1, ...weeks.flatMap((x) => [x.income, x.expense]));
+function PeriodPicker({ period, setPeriod, customRange, setCustomRange }: {
+  period: Period; setPeriod: (p: Period) => void;
+  customRange: DateRange; setCustomRange: (r: DateRange) => void;
+}) {
+  return (
+    <>
+      <div className="tabs">
+        {PERIODS.map((p) => (
+          <button key={p} className={period === p ? 'tab active' : 'tab'} onClick={() => setPeriod(p)}>
+            {PERIOD_LABEL[p]}
+          </button>
+        ))}
+      </div>
+      {period === 'rentang' && (
+        <div className="range-inputs">
+          <label className="field"><span>Dari tanggal</span>
+            <input type="date" value={customRange.from}
+              onChange={(e) => setCustomRange({ ...customRange, from: e.target.value })} />
+          </label>
+          <label className="field"><span>Sampai tanggal</span>
+            <input type="date" value={customRange.to}
+              onChange={(e) => setCustomRange({ ...customRange, to: e.target.value })} />
+          </label>
+        </div>
+      )}
+    </>
+  );
+}
+
+function PeriodChart({ state, period, customRange }: {
+  state: NotiaState; period: Period; customRange: DateRange;
+}) {
+  const buckets = chartBuckets(state.transactions, period, new Date(), customRange);
+  const max = Math.max(1, ...buckets.flatMap((x) => [x.income, x.expense]));
+  const hasData = buckets.some((x) => x.income > 0 || x.expense > 0);
   return (
     <div>
-      <div className="legend"><span><i className="dot blue" /> Pemasukan</span><span><i className="dot red" /> Pengeluaran</span><span className="muted">Maks: {rp(max)}</span></div>
-      <div className="chart">
-        {weeks.map((x) => (
-          <div className="chart-col" key={x.w}>
+      <div className="legend"><span><i className="dot blue" /> Pemasukan</span><span><i className="dot red" /> Pengeluaran</span><span className="muted">Maks: {rp(hasData ? max : 0)}</span></div>
+      <div className="chart" style={{ gridTemplateColumns: `repeat(${buckets.length}, 1fr)` }}>
+        {buckets.map((x, i) => (
+          <div className="chart-col" key={`${x.label}-${i}`}>
             <div className="bars">
               <div className="bar blue" style={{ height: `${(x.income / max) * 100}%` }} title={rp(x.income)} />
               <div className="bar red" style={{ height: `${(x.expense / max) * 100}%` }} title={rp(x.expense)} />
             </div>
-            <span>Mg {x.w}</span>
+            <span>{x.label}</span>
           </div>
         ))}
       </div>
+      {!hasData && <p className="empty">Belum ada pemasukan/pengeluaran pada periode ini.</p>}
     </div>
   );
 }
 
-function Donut({ items, centerLabel, centerValue }: { items: { label: string; value: number }[]; centerLabel: string; centerValue: string }) {
+/** Ikon vektor per jenis akun: bank, e-wallet, tunai, tabungan, investasi. */
+export function AccountIcon({ type, size = 20 }: { type: AccountType; size?: number }) {
+  switch (type) {
+    case 'E-Wallet': return <Wallet size={size} />;
+    case 'Tunai': return <Banknote size={size} />;
+    case 'Tabungan': return <PiggyBank size={size} />;
+    case 'Investasi': return <TrendingUp size={size} />;
+    default: return <Landmark size={size} />;
+  }
+}
+const ACCOUNT_ICON_CLASS: Record<AccountType, string> = {
+  Bank: 'acc-ic-bank', 'E-Wallet': 'acc-ic-ewallet', Tunai: 'acc-ic-tunai',
+  Tabungan: 'acc-ic-tabungan', Investasi: 'acc-ic-investasi',
+};
+
+function Donut({ items, centerLabel, centerValue }: {
+  items: { label: string; value: number; icon?: React.ReactNode }[];
+  centerLabel: string; centerValue: string;
+}) {
   const total = items.reduce((s, i) => s + Math.max(0, i.value), 0);
   if (!total) return <p className="empty">Belum ada distribusi data pada periode ini.</p>;
   const R = 52, C = 2 * Math.PI * R;
@@ -505,7 +577,7 @@ function Donut({ items, centerLabel, centerValue }: { items: { label: string; va
       </svg>
       <ul className="donut-legend">
         {items.filter((i) => i.value > 0).map((i, idx) => (
-          <li key={i.label}><i className="dot" style={{ background: PALETTE[idx % PALETTE.length] }} /> {i.label}<b>{Math.round((i.value / total) * 100)}%</b></li>
+          <li key={i.label}><i className="dot" style={{ background: PALETTE[idx % PALETTE.length] }} />{i.icon} {i.label}<b>{Math.round((i.value / total) * 100)}%</b></li>
         ))}
       </ul>
     </div>
@@ -578,30 +650,111 @@ function PageHead({ title, sub, back, action }: { title: string; sub?: string; b
   );
 }
 
-function Stats({ state, catName, totalTabungan, sisaLiabilitas }: { state: NotiaState; catName: (id?: string) => string; totalTabungan: number; sisaLiabilitas: number }) {
-  const now = new Date();
-  const catItems = useMemo(() => {
+function Stats({ state, catName }: { state: NotiaState; catName: (id?: string) => string }) {
+  const [period, setPeriod] = useState<Period>('bulanan');
+  const [customRange, setCustomRange] = useState<DateRange>(() => {
+    const ref = new Date();
+    return { from: isoOf(new Date(ref.getFullYear(), ref.getMonth(), 1)), to: isoOf(ref) };
+  });
+  const range = periodRange(period, new Date(), customRange);
+  const label = `${PERIOD_LABEL[period]} · ${periodLabel(period, new Date(), customRange)}`;
+
+  const catItemsOf = (type: 'in' | 'out') => {
     const map = new Map<string, number>();
-    for (const t of state.transactions) if (t.type === 'out' && inMonth(t.date) && t.categoryId)
+    for (const t of state.transactions) if (t.type === type && inRange(t.date, range) && t.categoryId)
       map.set(t.categoryId, (map.get(t.categoryId) ?? 0) + t.amount);
     return [...map.entries()].map(([id, value]) => ({ label: catName(id), value })).sort((a, b) => b.value - a.value);
-  }, [state, catName]);
-  const accItems = state.accounts.map((a) => ({ label: a.name, value: Math.max(0, accountBalance(state, a.id)) }));
-  const total = accItems.reduce((s, i) => s + i.value, 0);
+  };
+  const outCatItems = catItemsOf('out');
+  const inCatItems = catItemsOf('in');
+
+  // Saldo akun per akhir periode terpilih (transaksi setelahnya tidak ikut).
+  const balanceAt = (accountId: string, until: string) => {
+    const acc = state.accounts.find((a) => a.id === accountId);
+    if (!acc) return 0;
+    let bal = acc.initial;
+    for (const t of state.transactions) {
+      if (t.date > until) continue;
+      if (t.type === 'in' && t.accountId === accountId) bal += t.amount;
+      else if (t.type === 'out' && t.accountId === accountId) bal -= t.amount;
+      else if (t.type === 'transfer' || t.type === 'saving') {
+        if (t.accountId === accountId) bal -= t.amount;
+        if (t.toAccountId === accountId) bal += t.amount;
+      }
+    }
+    return bal;
+  };
+  const accItems = state.accounts.map((a) => ({
+    label: `${a.name} (${a.type})`,
+    value: Math.max(0, balanceAt(a.id, range.to)),
+    icon: <span className={`acc-ic ${ACCOUNT_ICON_CLASS[a.type]}`}><AccountIcon type={a.type} size={15} /></span>,
+  }));
+  const totalSaldoPeriode = accItems.reduce((s, i) => s + i.value, 0);
+
+  const savingAccounts = state.accounts.filter((a) => a.type === 'Tabungan' || a.type === 'Investasi');
+  const tabunganAkhir = savingAccounts.reduce((s, a) => s + balanceAt(a.id, range.to), 0);
+  const dayBefore = isoOf(new Date(new Date(`${range.from}T00:00:00`).getTime() - 86400000));
+  const tabunganAwal = savingAccounts.reduce((s, a) => s + balanceAt(a.id, dayBefore), 0);
+  const tabunganDelta = tabunganAkhir - tabunganAwal;
+
+  const sisaLiabilitas = state.liabilities.reduce((s, l) => s + Math.max(0, l.total - l.paid), 0)
+    + state.debts.filter((d) => d.kind === 'hutang').reduce((s, d) => s + Math.max(0, d.total - d.paid), 0);
+  const totalKewajiban = state.liabilities.reduce((s, l) => s + l.total, 0)
+    + state.debts.filter((d) => d.kind === 'hutang').reduce((s, d) => s + d.total, 0);
+  const sudahDibayar = Math.max(0, totalKewajiban - sisaLiabilitas);
+  const jatuhTempoPeriode = [...state.liabilities, ...state.debts.filter((d) => d.kind === 'hutang')]
+    .filter((x) => inRange(x.dueDate, range)).length;
+
   return (
     <>
-      <PageHead title="Statistik" sub={`${MONTHS[now.getMonth()]} ${now.getFullYear()}`} />
-      <section className="card"><h3>1. Pemasukan vs Pengeluaran</h3><WeeklyChart state={state} /></section>
-      <section className="card"><h3>2. Distribusi Pengeluaran per Kategori</h3>
-        <Donut items={catItems} centerLabel="Pengeluaran" centerValue={rp(catItems.reduce((s, i) => s + i.value, 0))} /></section>
-      <section className="card"><h3>3. Distribusi Saldo Akun</h3><p className="muted">Komposisi aset di bank, e-wallet, tunai &amp; tabungan</p>
-        <Donut items={accItems} centerLabel="Saldo" centerValue={rp(total)} /></section>
-      <section className="card"><h3>4. Pertumbuhan Tabungan &amp; Investasi</h3>
-        <p className="big-num">{rp(totalTabungan)}</p>
-        {!totalTabungan && <p className="empty">Tambahkan akun Tabungan / Investasi untuk memantau pertumbuhan.</p>}</section>
-      <section className="card"><h3>5. Progres Hutang &amp; Cicilan</h3>
+      <PageHead title="Statistik" sub={label} />
+      <section className="card">
+        <div className="card-head"><h3>Ringkasan</h3><span className="muted">{label}</span></div>
+        <PeriodPicker period={period} setPeriod={setPeriod} customRange={customRange} setCustomRange={setCustomRange} />
+        {(() => {
+          const t = totalsInRange(state.transactions, range);
+          return (
+            <div className="grid2">
+              <div className="stat"><span>Pemasukan</span><strong className="pos">{rp(t.income)}</strong></div>
+              <div className="stat"><span>Pengeluaran</span><strong className="neg">{rp(t.expense)}</strong></div>
+              <div className="stat"><span>Arus Kas Bersih</span><strong className={t.net < 0 ? 'neg' : 'pos'}>{t.net >= 0 ? '+' : ''}{rp(t.net)}</strong></div>
+              <div className="stat"><span>Rasio Tabungan</span><strong>{t.income ? `${Math.max(0, Math.round((t.net / t.income) * 100))}%` : '-'}</strong></div>
+            </div>
+          );
+        })()}
+      </section>
+      <section className="card"><h3>1. Pemasukan vs Pengeluaran</h3><p className="muted chart-period">{label}</p>
+        <PeriodChart state={state} period={period} customRange={customRange} /></section>
+      <section className="card"><h3>2. Distribusi Pengeluaran per Kategori</h3><p className="muted chart-period">{label}</p>
+        <Donut items={outCatItems} centerLabel="Pengeluaran" centerValue={rp(outCatItems.reduce((s, i) => s + i.value, 0))} /></section>
+      <section className="card"><h3>3. Distribusi Pemasukan per Kategori</h3><p className="muted chart-period">{label}</p>
+        <Donut items={inCatItems} centerLabel="Pemasukan" centerValue={rp(inCatItems.reduce((s, i) => s + i.value, 0))} /></section>
+      <section className="card"><h3>4. Distribusi Saldo Akun</h3>
+        <p className="muted">Komposisi aset per akhir periode ({label})</p>
+        <Donut items={accItems} centerLabel="Saldo" centerValue={rp(totalSaldoPeriode)} /></section>
+      <section className="card"><h3>5. Pertumbuhan Tabungan &amp; Investasi</h3>
+        <p className="muted chart-period">{label}</p>
+        <p className="big-num">{rp(tabunganAkhir)}</p>
+        <p className="muted">
+          {tabunganDelta === 0
+            ? 'Tidak berubah pada periode ini.'
+            : `${tabunganDelta > 0 ? 'Naik' : 'Turun'} ${rp(Math.abs(tabunganDelta))} pada periode ini (dari ${rp(tabunganAwal)}).`}
+        </p>
+        {!savingAccounts.length && <p className="empty">Tambahkan akun Tabungan / Investasi untuk memantau pertumbuhan.</p>}</section>
+      <section className="card"><h3>6. Progres Hutang &amp; Cicilan</h3>
+        <p className="muted chart-period">{label}</p>
         <p className="big-num neg">{rp(sisaLiabilitas)}</p>
-        {!sisaLiabilitas && <p className="empty">Tidak ada cicilan atau hutang aktif saat ini. Pertahankan!</p>}</section>
+        {totalKewajiban > 0 ? (
+          <>
+            <div className="progress"><div style={{ width: `${Math.min(100, Math.round((sudahDibayar / totalKewajiban) * 100))}%` }} /></div>
+            <p className="muted">
+              Sudah dibayar {rp(sudahDibayar)} dari {rp(totalKewajiban)} ({Math.round((sudahDibayar / totalKewajiban) * 100)}%).
+              {' '}{jatuhTempoPeriode
+                ? `${jatuhTempoPeriode} kewajiban jatuh tempo pada periode ini.`
+                : 'Tidak ada jatuh tempo pada periode ini.'}
+            </p>
+          </>
+        ) : <p className="empty">Tidak ada cicilan atau hutang aktif saat ini. Pertahankan!</p>}</section>
     </>
   );
 }
@@ -613,13 +766,19 @@ function Accounts({ state, onAdd, onEdit, onDelete }: { state: NotiaState; onAdd
         action={<button className="btn primary" onClick={onAdd}>+ Akun</button>} />
       {!state.accounts.length && <p className="empty">Belum ada akun. Tambahkan akun pertamamu untuk mulai mencatat.</p>}
       {state.accounts.map((a) => (
-        <div className="card row-card" key={a.id}>
-          <div className="row-gap"><span className="menu-ic"><Landmark size={20} /></span><div><strong>{a.name}</strong><span className="muted block">{a.type} · saldo awal {rp(a.initial)}</span></div></div>
-          <div className="row-end">
-            <strong className={accountBalance(state, a.id) < 0 ? 'neg' : ''}>{rp(accountBalance(state, a.id))}</strong>
-            <span className="row-gap small">
-              <button className="link" onClick={() => onEdit(a.id)}>Ubah</button>
-              <button className="link danger" onClick={() => { if (confirm(`Hapus akun "${a.name}"? Transaksi yang memakai akun ini tetap ada tapi akunnya hilang.`)) onDelete(a.id); }}>Hapus</button>
+        <div className="card account-card" key={a.id}>
+          <div className="account-main">
+            <span className={`menu-ic acc-ic ${ACCOUNT_ICON_CLASS[a.type]}`}><AccountIcon type={a.type} size={20} /></span>
+            <div className="account-text">
+              <strong>{a.name}</strong>
+              <span className="muted block">{a.type} · saldo awal {rp(a.initial)}</span>
+            </div>
+          </div>
+          <div className="account-side">
+            <strong className={`account-balance ${accountBalance(state, a.id) < 0 ? 'neg' : ''}`}>{rp(accountBalance(state, a.id))}</strong>
+            <span className="account-actions">
+              <button className="outline-btn edit" onClick={() => onEdit(a.id)}>Ubah</button>
+              <button className="outline-btn delete" onClick={() => { if (confirm(`Hapus akun "${a.name}"? Transaksi yang memakai akun ini tetap ada tapi akunnya hilang.`)) onDelete(a.id); }}>Hapus</button>
             </span>
           </div>
         </div>
@@ -681,32 +840,53 @@ function History({ state, catName, accName, onEdit, onDelete, onDuplicate, back 
     <>
       <PageHead title="Riwayat Transaksi" back={back} />
       <div className="card filters">
-        <input placeholder="Cari catatan / kategori / akun…" value={q} onChange={(e) => setQ(e.target.value)} />
-        <div className="grid2">
-          <select value={type} onChange={(e) => setType(e.target.value)}>
-            <option value="">Semua jenis</option>
-            {Object.entries(TX_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
-          <select value={cat} onChange={(e) => setCat(e.target.value)}>
-            <option value="">Semua kategori</option>
-            {state.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-          <select value={acc} onChange={(e) => setAcc(e.target.value)}>
-            <option value="">Semua akun</option>
-            {state.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
-          <span className="row-gap">
-            <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="Dari tanggal" />
-            <input type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label="Sampai tanggal" />
-          </span>
+        <label className="filter-field filter-wide">
+          <span>Cari</span>
+          <input placeholder="Catatan / kategori / akun…" value={q} onChange={(e) => setQ(e.target.value)} />
+        </label>
+        <div className="filter-grid">
+          <label className="filter-field">
+            <span>Jenis</span>
+            <select value={type} onChange={(e) => setType(e.target.value)}>
+              <option value="">Semua jenis</option>
+              {Object.entries(TX_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+          </label>
+          <label className="filter-field">
+            <span>Kategori</span>
+            <select value={cat} onChange={(e) => setCat(e.target.value)}>
+              <option value="">Semua kategori</option>
+              {state.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </label>
+          <label className="filter-field filter-wide">
+            <span>Akun</span>
+            <select value={acc} onChange={(e) => setAcc(e.target.value)}>
+              <option value="">Semua akun</option>
+              {state.accounts.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.type})</option>)}
+            </select>
+          </label>
+          <label className="filter-field">
+            <span>Dari tanggal</span>
+            <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+          </label>
+          <label className="filter-field">
+            <span>Sampai tanggal</span>
+            <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+          </label>
         </div>
+        {(q || type || cat || acc || from || to) && (
+          <button className="outline-btn filter-reset" onClick={() => {
+            setQ(''); setType(''); setCat(''); setAcc(''); setFrom(''); setTo('');
+          }}>Reset Filter</button>
+        )}
       </div>
       <TxList txs={txs} catName={catName} accName={accName} emptyText="Tidak ada transaksi yang cocok."
         actions={(t) => (
-          <span className="row-gap small">
-            <button className="link" onClick={() => onEdit(t.id)}>Ubah</button>
-            <button className="link" onClick={() => onDuplicate(t)}>Duplikasi</button>
-            <button className="link danger" onClick={() => { if (confirm('Hapus transaksi ini? Saldo akan terkoreksi.')) onDelete(t.id); }}>Hapus</button>
+          <span className="tx-actions">
+            <button className="outline-btn edit" onClick={() => onEdit(t.id)}>Ubah</button>
+            <button className="outline-btn edit" onClick={() => onDuplicate(t)}>Duplikasi</button>
+            <button className="outline-btn delete" onClick={() => { if (confirm('Hapus transaksi ini? Saldo akan terkoreksi.')) onDelete(t.id); }}>Hapus</button>
           </span>
         )} />
     </>
@@ -732,8 +912,8 @@ function Budgets({ state, catName, onAdd, onEdit, onDelete, back }: {
               {pct >= 100 ? `Melebihi anggaran sebesar ${rp(used - b.amount)}!` : pct >= 90 ? `Hampir habis, sisa ${rp(b.amount - used)}.` : pct >= 80 ? `Mendekati batas, sisa ${rp(b.amount - used)}.` : `Sisa ${rp(b.amount - used)} bulan ini.`}
             </p>
             <span className="row-gap small">
-              <button className="link" onClick={() => onEdit(b.id)}>Ubah</button>
-              <button className="link danger" onClick={() => { if (confirm('Hapus anggaran ini?')) onDelete(b.id); }}>Hapus</button>
+              <button className="outline-btn edit" onClick={() => onEdit(b.id)}>Ubah</button>
+              <button className="outline-btn delete" onClick={() => { if (confirm('Hapus anggaran ini?')) onDelete(b.id); }}>Hapus</button>
             </span>
           </div>
         );
@@ -758,8 +938,8 @@ function Liabilities({ state, onAdd, onEdit, onDelete, back }: {
             <div className="progress"><div style={{ width: `${pct}%` }} /></div>
             <p className="muted">Terbayar {rp(l.paid)} dari {rp(l.total)} ({pct}%) · jatuh tempo {fmtDate(l.dueDate)}</p>
             <span className="row-gap small">
-              <button className="link" onClick={() => onEdit(l.id)}>Ubah / Catat Pembayaran</button>
-              <button className="link danger" onClick={() => { if (confirm('Hapus cicilan ini?')) onDelete(l.id); }}>Hapus</button>
+              <button className="outline-btn edit" onClick={() => onEdit(l.id)}>Ubah / Catat Pembayaran</button>
+              <button className="outline-btn delete" onClick={() => { if (confirm('Hapus cicilan ini?')) onDelete(l.id); }}>Hapus</button>
             </span>
           </div>
         );
@@ -782,8 +962,8 @@ function Debts({ state, onAdd, onEdit, onDelete, back }: {
             <div className="card-head"><strong>{d.kind === 'hutang' ? 'Hutang' : 'Piutang'} · {d.name}</strong><span>Sisa {rp(sisa)}</span></div>
             <p className="muted">Total {rp(d.total)} · sudah dibayar {rp(d.paid)} · jatuh tempo {fmtDate(d.dueDate)}</p>
             <span className="row-gap small">
-              <button className="link" onClick={() => onEdit(d.id)}>Ubah / Pembayaran Sebagian</button>
-              <button className="link danger" onClick={() => { if (confirm('Hapus catatan ini?')) onDelete(d.id); }}>Hapus</button>
+              <button className="outline-btn edit" onClick={() => onEdit(d.id)}>Ubah / Pembayaran Sebagian</button>
+              <button className="outline-btn delete" onClick={() => { if (confirm('Hapus catatan ini?')) onDelete(d.id); }}>Hapus</button>
             </span>
           </div>
         );
@@ -807,8 +987,8 @@ function RecurringPage({ state, catName, accName, onAdd, onEdit, onDelete, onApp
           <p className="muted">{TX_LABEL[r.type]} · {catName(r.categoryId)} · {accName(r.accountId)} · {r.freq} · berikutnya {fmtDate(r.nextDate)}</p>
           <span className="row-gap small">
             <button className="btn primary small-btn" onClick={() => onApply(r)}>Terapkan Sekarang</button>
-            <button className="link" onClick={() => onEdit(r.id)}>Ubah</button>
-            <button className="link danger" onClick={() => { if (confirm('Hapus jadwal ini?')) onDelete(r.id); }}>Hapus</button>
+            <button className="outline-btn edit" onClick={() => onEdit(r.id)}>Ubah</button>
+            <button className="outline-btn delete" onClick={() => { if (confirm('Hapus jadwal ini?')) onDelete(r.id); }}>Hapus</button>
           </span>
         </div>
       ))}
@@ -901,8 +1081,8 @@ function Categories({ state, update, setToast, back }: {
           <span className="row-gap small">
             <button className="link" aria-label="Naikkan urutan" onClick={() => move(c, -1)}><ChevronUp size={17} /></button>
             <button className="link" aria-label="Turunkan urutan" onClick={() => move(c, 1)}><ChevronDown size={17} /></button>
-            <button className="link" onClick={() => rename(c)}>Ubah</button>
-            <button className="link danger" onClick={() => remove(c)}>Hapus</button>
+            <button className="outline-btn edit" onClick={() => rename(c)}>Ubah</button>
+            <button className="outline-btn delete" onClick={() => remove(c)}>Hapus</button>
           </span>
         </div>
       ))}
@@ -933,11 +1113,14 @@ function Settings({ state, update, setState, setToast, go, back }: {
   };
   const importJSON = async (file: File) => {
     try {
-      const parsed = JSON.parse(await file.text()) as NotiaState;
-      if (!parsed || !Array.isArray(parsed.accounts) || !Array.isArray(parsed.transactions) || !Array.isArray(parsed.categories))
-        throw new Error('format');
+      // Terima backup APK sendiri maupun ekspor Notia Space (web):
+      // skemanya dipetakan + semua angka divalidasi agar tidak ada NaN.
+      const normalized = normalizeImportedState(JSON.parse(await file.text()));
+      if (!normalized) throw new Error('format');
       if (!confirm('Pulihkan backup ini? Data saat ini akan diganti dengan isi file.')) return;
-      setState({ ...defaultState(), ...parsed });
+      // Konfigurasi sinkron Google Sheets perangkat ini dipertahankan
+      // (per email); konfigurasi dari file tidak dibawa.
+      setState({ ...normalized, sheets: state.sheets });
       setToast('Backup berhasil dipulihkan.');
     } catch { setToast('File backup tidak valid.'); }
   };
@@ -980,7 +1163,7 @@ function Settings({ state, update, setState, setToast, go, back }: {
       </div>
       <div className="brand-card">
         <NotiaLogo size={36} />
-        <div><Wordmark dark /><div className="tagline light">Notia v1.0.5 • Catat pemasukan &amp; pengeluaran harian</div></div>
+        <div><Wordmark dark /><div className="tagline light">Notia v1.0.6 • Catat pemasukan &amp; pengeluaran harian</div></div>
       </div>
       <p className="muted note">Scan nota bekerja di perangkat (OCR lokal). Sinkron Google Sheets bersifat opsional — login dengan akun Google mana pun lewat menu Google Sheets.</p>
     </>
@@ -1178,7 +1361,7 @@ function ModalForm({ modal, state, close, save, onScan }: {
             <label className="field"><span>{txType === 'transfer' || txType === 'saving' ? 'Dari Akun' : 'Akun'}</span>
               <select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
                 <option value="">— Pilih akun —</option>
-                {state.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                {state.accounts.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.type})</option>)}
               </select>
             </label>
             {(txType === 'transfer' || txType === 'saving') && (
@@ -1250,7 +1433,7 @@ function ModalForm({ modal, state, close, save, onScan }: {
             <label className="field"><span>Akun</span>
               <select value={recAcc} onChange={(e) => setRecAcc(e.target.value)}>
                 <option value="">— Pilih akun —</option>
-                {state.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                {state.accounts.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.type})</option>)}
               </select>
             </label>
             <div className="grid2">
