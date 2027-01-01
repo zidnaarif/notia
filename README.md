@@ -126,9 +126,12 @@ Langkah di Google Cloud Console:
    pun bisa login — daftar **test users** tidak lagi membatasi. Selama
    masih mode Testing, hanya email test user yang bisa login.
 5. Buat **OAuth client ID tipe Android**: package `id.notia.app`, SHA-1
-   sertifikat debug build ini:
-   `16:DB:FC:DA:DF:34:45:25:8A:BD:81:82:98:13:EE:93:34:9B:3F:BF`
-   (untuk rilis Play Store, tambahkan juga SHA-1 keystore rilis).
+   sertifikat dari **keystore penandatangan tetap** pengembang (lihat
+   bagian *Signing key tetap* di bawah). SHA-1 APK yang dibagikan harus
+   sama persis dengan yang terdaftar di client ini — bila berbeda, login
+   Google gagal dengan error 16. Jangan memakai SHA-1 debug keystore
+   bawaan: kunci itu dibuat ulang di tiap mesin build sehingga SHA-1-nya
+   berubah-ubah antar build.
 6. Buat **OAuth client ID tipe Web application**, lalu tanam Client ID-nya
    saat build (bukan di aplikasi):
    - **Build lokal:** salin `.env.example` menjadi `.env.local`, isi
@@ -215,6 +218,35 @@ APK debug bisa langsung diinstall manual di HP (izinkan instalasi dari
 sumber tidak dikenal). Untuk rilis Play Store perlu APK/AAB release yang
 ditandatangani dengan keystore sendiri (`./gradlew bundleRelease` setelah
 konfigurasi signing).
+
+### Signing key tetap (wajib untuk login Google)
+
+Login Google di Android memeriksa SHA-1 sertifikat APK terhadap OAuth
+client Android yang terdaftar. Debug keystore bawaan Android dibuat ulang
+di tiap mesin/lingkungan build, jadi SHA-1-nya berubah antar build dan
+login gagal (error 16). Karena itu APK yang dibagikan **wajib**
+ditandatangani dengan satu keystore tetap milik pengembang:
+
+1. Buat keystore sekali saja dan simpan **di luar repo** (mis.
+   `~/workspace/notia-signing/notia-release.keystore`, alias `notia`).
+   Keystore + kata sandinya adalah **rahasia pengembang**: backup di
+   tempat aman, jangan pernah commit ke repo publik — siapa pun yang
+   memegangnya bisa menandatangani aplikasi atas nama Notia, dan bila
+   hilang, APK berikutnya tidak bisa update di atas instalasi lama.
+2. Beri tahu Gradle lokasinya lewat file `android/keystore.properties`
+   (sudah di-gitignore) berisi `storeFile`, `storePassword`, `keyAlias`,
+   `keyPassword` — atau lewat environment variable
+   `NOTIA_KEYSTORE_FILE`, `NOTIA_KEYSTORE_PASSWORD`, `NOTIA_KEY_ALIAS`,
+   `NOTIA_KEY_PASSWORD`. Di GitHub Actions, simpan keystore (base64) dan
+   kata sandinya sebagai **repository secrets**, lalu decode dan ekspor
+   env var tersebut sebelum build; jangan menaruhnya di repo.
+3. Bila konfigurasi itu ada, build debug **dan** release memakai kunci
+   tetap tersebut. Bila tidak ada (clone publik tanpa rahasia), build
+   fallback ke debug keystore bawaan agar tetap bisa dibangun — tetapi
+   APK hasil fallback tidak bisa login Google.
+4. Daftarkan SHA-1 sertifikat kunci tetap itu di OAuth client Android
+   (langkah 5 di bagian Google Cloud). Cek SHA-1 APK jadi dengan
+   `apksigner verify --print-certs <apk>`.
 
 ### Build APK lewat GitHub Actions
 
