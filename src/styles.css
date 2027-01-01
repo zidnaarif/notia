@@ -203,7 +203,8 @@ p { margin: 6px 0; }
   border-bottom: 1px solid var(--border);
   box-shadow: 0 6px 16px rgba(6, 42, 74, .06);
 }
-.home-head { align-items: center; }
+.home-head { align-items: center; padding-top: calc(8px + env(safe-area-inset-top)); padding-bottom: 8px; }
+.home-head .brand { gap: 8px; }
 .home-head .tagline { display: none; }
 .home-head .brand svg { width: 41px; height: 40px; }
 .logo-img { display: block; }
