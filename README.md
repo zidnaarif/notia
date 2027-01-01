@@ -100,9 +100,24 @@ di hasil build, dan itu normal untuk OAuth client aplikasi mobile/web.
 Langkah di Google Cloud Console:
 
 1. Buat/pilih project, aktifkan **Google Sheets API** dan **Google Drive API**.
-2. **OAuth consent screen**: pilih **External**, isi info aplikasi dasar
-   (nama aplikasi, email dukungan, email kontak pengembang). Izin yang
-   diminta aplikasi hanya **drive.file**
+2. Aktifkan **GitHub Pages** untuk halaman resmi aplikasi: di repo GitHub
+   buka **Settings → Pages**, pilih source **Deploy from a branch**, branch
+   **main**, folder **/docs**, lalu **Save**. Halaman di folder `docs/`
+   repo ini akan terbit sebagai:
+   - Homepage: `https://zidnaarif.github.io/notia/`
+   - Kebijakan privasi: `https://zidnaarif.github.io/notia/privacy.html`
+3. **Branding** (Google Auth Platform → Branding): isi konfigurasi aplikasi
+   sampai lengkap, karena tombol **Publish app** tidak aktif sebelum
+   Branding selesai:
+   - **App name:** `Notia`
+   - **User support email:** email dukungan pengembang
+   - **Application home page:** `https://zidnaarif.github.io/notia/`
+   - **Application privacy policy link:**
+     `https://zidnaarif.github.io/notia/privacy.html`
+   - **Developer contact information:** email kontak pengembang
+4. **Audience** (Google Auth Platform → Audience): **User type** pilih
+   **External**, lalu klik **Publish app** untuk pindah dari Testing ke
+   Production. Izin yang diminta aplikasi hanya **drive.file**
    (`https://www.googleapis.com/auth/drive.file`, non-sensitif): aplikasi
    hanya mengakses file yang dibuatnya sendiri atau yang dibuka pengguna
    lewat pemilih file Google. Karena tidak ada scope sensitif, aplikasi
@@ -110,11 +125,11 @@ Langkah di Google Cloud Console:
    verifikasi Google** untuk scope sensitif, dan setelah Production siapa
    pun bisa login — daftar **test users** tidak lagi membatasi. Selama
    masih mode Testing, hanya email test user yang bisa login.
-3. Buat **OAuth client ID tipe Android**: package `id.notia.app`, SHA-1
+5. Buat **OAuth client ID tipe Android**: package `id.notia.app`, SHA-1
    sertifikat debug build ini:
    `16:DB:FC:DA:DF:34:45:25:8A:BD:81:82:98:13:EE:93:34:9B:3F:BF`
    (untuk rilis Play Store, tambahkan juga SHA-1 keystore rilis).
-4. Buat **OAuth client ID tipe Web application**, lalu tanam Client ID-nya
+6. Buat **OAuth client ID tipe Web application**, lalu tanam Client ID-nya
    saat build (bukan di aplikasi):
    - **Build lokal:** salin `.env.example` menjadi `.env.local`, isi
      `VITE_GOOGLE_WEB_CLIENT_ID=<client-id>.apps.googleusercontent.com`,
@@ -124,7 +139,7 @@ Langkah di Google Cloud Console:
      `GOOGLE_WEB_CLIENT_ID` di **Settings → Secrets and variables → Actions**;
      workflow meneruskannya sebagai env `VITE_GOOGLE_WEB_CLIENT_ID` saat
      build web.
-5. Install APK hasil build, login, pilih akun Google mana pun, lalu aktifkan
+7. Install APK hasil build, login, pilih akun Google mana pun, lalu aktifkan
    sinkron.
 
 Bila Client ID belum terisi saat build, halaman Google Sheets menampilkan
