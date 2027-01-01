@@ -7,7 +7,7 @@ import {
   AlertCircle, AlertTriangle, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp,
   BarChart3, Bell, CalendarClock, CheckCircle2, ChevronDown, ChevronRight, ChevronUp,
   Banknote, Eye, EyeOff, FileText, HandCoins, History as HistoryIcon, Home, Info, Landmark, Moon, MoreHorizontal,
-  PiggyBank, ReceiptText, ScanLine, Settings as SettingsIcon, Sheet, Sun, Tag, Target, TrendingUp,
+  PiggyBank, Plus, ReceiptText, ScanLine, Settings as SettingsIcon, Sheet, Sun, Tag, Target, TrendingUp,
   Wallet, X,
 } from 'lucide-react';
 import {
@@ -431,7 +431,7 @@ export default function App() {
       <nav className="bottom-nav">
         <button className={view === 'home' ? 'active' : ''} onClick={() => setView('home')}><span><Home size={22} /></span>Beranda</button>
         <button className={view === 'stats' ? 'active' : ''} onClick={() => setView('stats')}><span><BarChart3 size={22} /></span>Statistik</button>
-        <button className="fab" aria-label="Tambah transaksi" onClick={() => openTx('out')}>+</button>
+        <button className="fab" aria-label="Tambah transaksi" onClick={() => openTx('out')}><Plus size={34} strokeWidth={2.2} /></button>
         <button className={view === 'accounts' ? 'active' : ''} onClick={() => setView('accounts')}><span><Wallet size={22} /></span>Akun</button>
         <button className={['more', 'history', 'budgets', 'liabilities', 'debts', 'recurring', 'categories', 'settings', 'sheets'].includes(view) ? 'active' : ''} onClick={() => setView('more')}><span><MoreHorizontal size={22} /></span>Lainnya</button>
       </nav>
@@ -1168,7 +1168,7 @@ function Settings({ state, update, setState, setToast, go, back }: {
       </div>
       <div className="brand-card">
         <NotiaLogo size={36} light />
-        <div><Wordmark dark height={25} /><div className="tagline light">Notia v1.0.10 • Catat pemasukan &amp; pengeluaran harian</div></div>
+        <div><Wordmark dark height={25} /><div className="tagline light">Notia v1.0.11 • Catat pemasukan &amp; pengeluaran harian</div></div>
       </div>
       <p className="muted note">Scan nota bekerja di perangkat (OCR lokal). Sinkron Google Sheets bersifat opsional — login dengan akun Google mana pun lewat menu Google Sheets.</p>
     </>
