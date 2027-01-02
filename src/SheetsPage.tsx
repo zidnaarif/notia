@@ -248,8 +248,9 @@ export default function SheetsPage({
           <>
             <p>Menyambungkan ulang sebagai <strong>{email}</strong>…</p>
             <p className="muted">
-              Koneksi Google dipulihkan otomatis tanpa memilih akun lagi.
-              Data lokal tetap bisa dipakai selama proses ini.
+              Koneksi Google dipulihkan otomatis dan senyap, tanpa popup
+              dan tanpa memilih akun lagi. Data lokal tetap bisa dipakai
+              selama proses ini.
             </p>
           </>
         ) : (
@@ -257,12 +258,15 @@ export default function SheetsPage({
             {email && connStatus === 'failed' ? (
               <>
                 <p>
-                  Koneksi ke <strong>{email}</strong> belum bisa dipulihkan
-                  otomatis{connError ? `: ${connError}` : '.'}
+                  Akun <strong>{email}</strong> tersimpan, tapi saat ini
+                  belum tersambung ke Google.
                 </p>
                 <p className="muted">
-                  Data lokal tetap utuh. Tekan tombol di bawah untuk masuk
-                  lagi — setelah itu koneksi bertahan antar buka-tutup aplikasi.
+                  {connError ? `${connError} ` : ''}
+                  Data lokal dan konfigurasi spreadsheet tetap utuh. Ketuk
+                  tombol di bawah untuk menyambung lagi — setelah itu
+                  koneksi bertahan antar buka-tutup aplikasi, termasuk
+                  setelah lama tidak dibuka.
                 </p>
               </>
             ) : (
