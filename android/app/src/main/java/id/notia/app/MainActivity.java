@@ -1,6 +1,7 @@
 package id.notia.app;
 
 import android.content.Intent;
+import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;
 
 import ee.forgr.capacitor.social.login.ModifiedMainActivityForSocialLoginPlugin;
@@ -13,6 +14,13 @@ public class MainActivity extends BridgeActivity
     @Override
     public void IHaveModifiedTheMainActivityForTheUseWithSocialLoginPlugin() {
         // Sengaja kosong: hanya penanda untuk plugin.
+    }
+
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        // Plugin otorisasi Google senyap lokal (tanpa popup saat app dibuka).
+        registerPlugin(GoogleSilentAuthPlugin.class);
+        super.onCreate(savedInstanceState);
     }
 
     @Override
