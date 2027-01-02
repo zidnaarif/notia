@@ -7,7 +7,7 @@ import {
   applyImport, buildSheetsPayload, extractSpreadsheetId, getAccountConfig,
   decideReconnect, parseSheetsData, previewImport, shouldAutoReconnect, withAccountConfig, withCurrentAccount,
 } from '../src/sheets.ts';
-import { accountBalance, defaultState, normalizeImportedState } from '../src/store.ts';
+import { accountBalance, defaultState, normalizeImportedState, sortTxNewestFirst } from '../src/store.ts';
 import { chartBuckets, periodRange, totalsInRange } from '../src/period.ts';
 
 let passed = 0;
@@ -375,5 +375,74 @@ check('periode: bucket & total berubah mengikuti harian/mingguan/bulanan/kuartal
   assert.equal(maxOf('harian'), 100000);
   assert.equal(maxOf('bulanan'), 200000);
 });
+
+// ---------- Urutan transaksi: terbaru dicatat paling atas ----------
+check('urutan: tanggal masa depan dicatat dulu di bawah yang dicatat kemudian', () => {
+  const txs = [
+    { id: 'transfer', type: 'transfer', amount: 1285000, accountId: 'a', toAccountId: 'b', date: '2027-01-31', note: 'Transfer', createdAt: 1000 },
+    { id: 'gaji', type: 'in', amount: 2629357, accountId: 'a', date: '2027-01-01', note: 'Gaji', createdAt: 2000 },
+    { id: 'makan', type: 'out', amount: 2000, accountId: 'a', date: '2027-01-02', note: 'Makan', createdAt: 3000 },
+  ];
+  assert.deepEqual(sortTxNewestFirst(txs).map((t) => t.id), ['makan', 'gaji', 'transfer']);
+});
+
+check('urutan: edit tidak mengubah posisi, duplikasi naik ke atas', () => {
+  const lama = { id: 'lama', type: 'out', amount: 5000, accountId: 'a', date: '2026-12-31', note: 'Pengeluaran', createdAt: 1000 };
+  const baru = { id: 'baru', type: 'out', amount: 2000, accountId: 'a', date: '2027-01-02', note: 'Makan', createdAt: 2000 };
+  // Edit mempertahankan createdAt (seperti submit form saat editTx ada).
+  const edited = { ...lama, amount: 6000, date: '2027-01-31', createdAt: lama.createdAt };
+  assert.deepEqual(sortTxNewestFirst([edited, baru]).map((t) => t.id), ['baru', 'lama']);
+  // Duplikasi mendapat createdAt sekarang (seperti tombol Duplikasi).
+  const dup = { ...lama, id: 'dup', date: '2027-01-02', createdAt: 3000 };
+  assert.deepEqual(sortTxNewestFirst([lama, baru, dup]).map((t) => t.id), ['dup', 'baru', 'lama']);
+});
+
+check('urutan: data lama tanpa createdAt mengikuti urutan penyimpanan, tidak teracak', () => {
+  const legacy = normalizeImportedState({
+    accounts: [{ id: 'a', name: 'BCA', type: 'Bank', initial: 0 }],
+    transactions: [
+      { id: 'pengeluaran', type: 'out', amount: 5000, accountId: 'a', date: '2026-12-31', note: 'Pengeluaran' },
+      { id: 'transfer', type: 'transfer', amount: 1285000, accountId: 'a', date: '2027-01-31', note: 'Transfer' },
+      { id: 'makan', type: 'out', amount: 2000, accountId: 'a', date: '2027-01-02', note: 'Makan' },
+    ],
+  });
+  assert.ok(legacy.transactions.every((t) => typeof t.createdAt === 'number' && t.createdAt > 0));
+  // Transfer bertanggal 31/01 tidak lagi di atas Makan yang dicatat belakangan.
+  assert.deepEqual(sortTxNewestFirst(legacy.transactions).map((t) => t.id),
+    ['makan', 'transfer', 'pengeluaran']);
+  // createdAt yang sudah ada (backup baru / ISO string) dipertahankan.
+  const restored = normalizeImportedState({
+    accounts: [{ id: 'a', name: 'BCA', type: 'Bank', initial: 0 }],
+    transactions: [
+      { id: 'x', type: 'out', amount: 1, accountId: 'a', date: '2027-01-31', note: '', createdAt: 123456 },
+      { id: 'y', type: 'out', amount: 1, accountId: 'a', date: '2027-01-01', note: '', createdAt: '2027-01-02T03:00:00.000Z' },
+    ],
+  });
+  assert.equal(restored.transactions[0].createdAt, 123456);
+  assert.equal(restored.transactions[1].createdAt, Date.parse('2027-01-02T03:00:00.000Z'));
+  assert.deepEqual(sortTxNewestFirst(restored.transactions).map((t) => t.id), ['y', 'x']);
+});
+
+check('sheets: createdAt ikut payload Dibuat Pada dan terbaca kembali', () => {
+  const state = defaultState();
+  state.accounts = [{ id: 'a', name: 'BCA', type: 'Bank', initial: 0 }];
+  state.transactions = [
+    { id: 't1', type: 'out', amount: 28000, accountId: 'a', date: '2026-12-31', note: 'Sraung', createdAt: Date.parse('2027-01-02T01:00:00.000Z') },
+  ];
+  const payload = buildSheetsPayload(state);
+  assert.equal(payload.Transaksi[0].at(-1), 'Dibuat Pada');
+  assert.equal(payload.Transaksi[1].at(-1), '2027-01-02T01:00:00.000Z');
+  const parsed = parseSheetsData(payload);
+  assert.equal(parsed.transactions[0].createdAt, Date.parse('2027-01-02T01:00:00.000Z'));
+  // Sheet lama tanpa kolom Dibuat Pada tetap bisa ditarik.
+  const old = { Transaksi: [
+    ['ID', 'Tanggal', 'Jenis', 'Kategori', 'Akun', 'Akun Tujuan', 'Nominal', 'Catatan'],
+    ['t9', '31/01/2027', 'Pengeluaran', '', 'BCA', '', '5000', 'lama'],
+  ] };
+  const parsedOld = parseSheetsData(old);
+  assert.equal(parsedOld.transactions.length, 1);
+  assert.ok(parsedOld.transactions[0].createdAt > 0);
+});
+
 
 console.log(`\nSemua ${passed} uji logika lolos.`);
