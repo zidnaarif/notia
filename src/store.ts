@@ -6,6 +6,12 @@ export interface Category { id: string; name: string; kind: 'in' | 'out'; order:
 export interface Tx {
   id: string; type: TxType; amount: number; categoryId?: string;
   accountId: string; toAccountId?: string; date: string; note: string;
+  /** Timestamp (epoch ms) saat transaksi DICATAT di aplikasi. Urutan
+   *  Riwayat/Transaksi Terbaru memakai ini (terbaru di atas), bukan
+   *  tanggal transaksi — tanggal masa depan karena salah ketik tidak
+   *  menguasai urutan teratas. Data lama tanpa createdAt diberi nilai
+   *  turunan saat normalisasi (lihat normalizeImportedState). */
+  createdAt?: number;
   /** Lampiran hasil scan nota (foto data URL + rincian terbaca). */
   receipt?: {
     image: string; merchant?: string; payment?: string;
@@ -83,11 +89,12 @@ export function sampleState(base: NotiaState): NotiaState {
   const tunai: Account = { id: uid(), name: 'Tunai (Contoh)', type: 'Tunai', initial: 200000 };
   const tab: Account = { id: uid(), name: 'Tabungan (Contoh)', type: 'Tabungan', initial: 1000000 };
   const cat = (kind: 'in' | 'out', name: string) => base.categories.find((c) => c.kind === kind && c.name === name)?.id;
+  const baseCreated = Date.now() - 4000;
   const txs: Tx[] = [
-    { id: uid(), type: 'in', amount: 345000, categoryId: cat('in', 'Hasil Usaha'), accountId: bsi.id, date: iso(1), note: 'Hasil Usaha (Contoh)' },
-    { id: uid(), type: 'out', amount: 85000, categoryId: cat('out', 'Belanja'), accountId: gaji.id, date: iso(2), note: 'Belanja mingguan (Contoh)' },
-    { id: uid(), type: 'out', amount: 45000, categoryId: cat('out', 'Makan & Minum'), accountId: tunai.id, date: iso(3), note: 'Makan siang (Contoh)' },
-    { id: uid(), type: 'saving', amount: 500000, accountId: gaji.id, toAccountId: tab.id, date: iso(4), note: 'Nabung rutin (Contoh)' },
+    { id: uid(), type: 'in', amount: 345000, categoryId: cat('in', 'Hasil Usaha'), accountId: bsi.id, date: iso(1), note: 'Hasil Usaha (Contoh)', createdAt: baseCreated + 0 },
+    { id: uid(), type: 'out', amount: 85000, categoryId: cat('out', 'Belanja'), accountId: gaji.id, date: iso(2), note: 'Belanja mingguan (Contoh)', createdAt: baseCreated + 1000 },
+    { id: uid(), type: 'out', amount: 45000, categoryId: cat('out', 'Makan & Minum'), accountId: tunai.id, date: iso(3), note: 'Makan siang (Contoh)', createdAt: baseCreated + 2000 },
+    { id: uid(), type: 'saving', amount: 500000, accountId: gaji.id, toAccountId: tab.id, date: iso(4), note: 'Nabung rutin (Contoh)', createdAt: baseCreated + 3000 },
   ];
   const belanja = cat('out', 'Belanja');
   return {
@@ -132,6 +139,40 @@ export function budgetUsed(state: NotiaState, categoryId: string): number {
   return state.transactions
     .filter((t) => t.type === 'out' && t.categoryId === categoryId && inMonth(t.date))
     .reduce((s, t) => s + t.amount, 0);
+}
+
+const validCreatedAt = (v: unknown): number | undefined => {
+  if (typeof v === 'number' && Number.isFinite(v) && v > 0) return v;
+  if (typeof v === 'string' && v.trim()) {
+    const n = Number(v);
+    if (Number.isFinite(n) && n > 0) return n;
+    const parsed = Date.parse(v);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return undefined;
+};
+
+/**
+ * Urutkan transaksi: paling baru DICATAT paling atas (createdAt menurun).
+ * Transaksi tanpa createdAt (belum ternormalisasi) dianggap lebih lama
+ * dari yang punya; di antara sesama tanpa createdAt, cadangan urutannya
+ * tanggal transaksi menurun lalu urutan penyimpanan (belakangan = baru).
+ */
+export function sortTxNewestFirst(txs: Tx[]): Tx[] {
+  return txs
+    .map((t, i) => ({ t, i }))
+    .sort((a, b) => {
+      const ca = validCreatedAt(a.t.createdAt);
+      const cb = validCreatedAt(b.t.createdAt);
+      if (ca !== undefined && cb !== undefined && ca !== cb) return cb - ca;
+      if (ca !== undefined && cb === undefined) return -1;
+      if (ca === undefined && cb !== undefined) return 1;
+      if (ca === undefined && cb === undefined && a.t.date !== b.t.date) {
+        return b.t.date.localeCompare(a.t.date);
+      }
+      return b.i - a.i;
+    })
+    .map(({ t }) => t);
 }
 
 // ---------- Normalisasi impor backup (format APK & Notia Space/web) ----------
@@ -277,7 +318,19 @@ export function normalizeImportedState(input: unknown): NotiaState | null {
     return created.id;
   };
 
-  const transactions: Tx[] = asArr(raw.transactions).map((t) => {
+  const rawTxs = asArr(raw.transactions);
+  // Data lama belum punya createdAt: urutan penyimpanan adalah proksi
+  // terbaik urutan pencatatan (transaksi baru selalu di-push ke akhir),
+  // jadi beri timestamp turunan berurutan mengikuti urutan array —
+  // data lama tidak teracak dan tanggal masa depan tidak naik ke atas.
+  // Bila sebagian sudah punya createdAt, yang lama ditaruh sebelum yang
+  // paling awal di antaranya agar tidak melompati transaksi yang benar
+  // baru dicatat.
+  const knownCreated = rawTxs
+    .map((t) => validCreatedAt(t.createdAt ?? t.created_at))
+    .filter((v): v is number => v !== undefined);
+  const legacyCeiling = knownCreated.length ? Math.min(...knownCreated) : Date.now();
+  const transactions: Tx[] = rawTxs.map((t, i) => {
     const type = mapTxType(t.type);
     const title = asStr(t.title).trim();
     const note = asStr(t.note).trim();
@@ -305,6 +358,8 @@ export function normalizeImportedState(input: unknown): NotiaState | null {
       accountId: accountIdOf(t.accountId ?? t.account),
       toAccountId: accountIds.has(toId) ? toId : undefined,
       date: safeDate(t.date ?? t.tanggal),
+      createdAt: validCreatedAt(t.createdAt ?? t.created_at)
+        ?? legacyCeiling - (rawTxs.length - i) * 1000,
       note: mergedNote,
       receipt,
     };
