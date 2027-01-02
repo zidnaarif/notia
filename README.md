@@ -14,7 +14,7 @@ menjadi aplikasi Android. Data tersimpan **lokal di perangkat**
 
 - **Nama aplikasi:** Notia
 - **appId / package:** `id.notia.app`
-- **Versi:** 1.0.1 (versionCode 2)
+- **Versi:** 1.0.18 (versionCode 19)
 - **Lisensi:** MIT
 
 ## Fitur
@@ -68,6 +68,26 @@ menjadi aplikasi Android. Data tersimpan **lokal di perangkat**
   aplikasi → Sheets, plus tarik data Sheets → aplikasi dengan pratinjau dan
   mode Gabungkan / Ganti Semua. Tanpa diaktifkan, aplikasi dan backup JSON
   tetap jalan penuh.
+- **Laporan** (menu Lainnya → Laporan) — ekspor laporan keuangan dari
+  **rentang tanggal tertentu** (Dari tanggal – Sampai tanggal, plus preset
+  Bulan ini, Bulan lalu, 3 bulan terakhir, Tahun ini, Semua) ke **PDF
+  bergrafik** dan **Excel (.xlsx)**, dibuat langsung di perangkat tanpa
+  internet. PDF A4 berisi header logo+wordmark, tabel Ringkasan (saldo
+  awal = saldo sebelum rentang, saldo akhir = saldo awal + arus kas
+  rentang), Ringkasan Grafik ±setengah halaman (batang pemasukan vs
+  pengeluaran per minggu — per bulan untuk rentang > 62 hari — berdampingan
+  dengan donut pengeluaran per kategori, strip saldo berjalan di bawahnya),
+  lalu tabel Saldo per Akun, Pengeluaran per Kategori, Anggaran vs
+  Realisasi (anggaran bulanan × jumlah bulan kalender dalam rentang), dan
+  Transaksi lengkap pada rentang itu. Font semua tabel satu ukuran seragam,
+  tema Sky Blue, Plus Jakarta Sans. Excel berisi sheet Ringkasan,
+  Transaksi, Akun, dan Anggaran dengan nominal sebagai angka format ribuan.
+  Nama file `Laporan-Notia-<dari>_sd_<sampai>.pdf/.xlsx`, disimpan ke
+  Dokumen lalu dibagikan lewat share sheet. Rentang kosong tetap bisa
+  diekspor (angka saldo berjalan). PDF memakai dependensi `jspdf`; Excel
+  ditulis manual (zip+XML) tanpa dependensi tambahan. Font TTF Plus Jakarta
+  Sans 400/700 untuk PDF diunduh `npm run assets:fonts` ke
+  `public/fonts/` (tidak di-commit, sama seperti woff2).
 - **Pengaturan** — mode gelap/terang, kelola kategori, Google Sheets,
   backup/restore JSON, ekspor CSV, hapus semua data. Restore menerima
   backup APK sendiri maupun ekspor Notia Space (web) — skemanya dipetakan
@@ -327,6 +347,7 @@ notia-app/
 │   ├── SheetsPage.tsx # Google Sheets: login multi-akun, sinkron, tarik data
 │   ├── googleAuth.ts  # Login Google + penyambungan ulang otomatis senyap
 │   ├── period.ts      # Periode harian–rentang: jendela tanggal & bucket grafik
+│   ├── report.ts      # Laporan per rentang tanggal: hitung + PDF bergrafik + Excel
 │   ├── config.ts      # Konfigurasi prebuild (VITE_GOOGLE_WEB_CLIENT_ID)
 │   ├── receipt.ts     # Parser teks nota hasil OCR
 │   ├── ocr.ts         # OCR Tesseract di perangkat (aset lokal)
@@ -339,7 +360,7 @@ notia-app/
 ├── scripts/crop-logo.mjs  # Potong logo dari gambar acuan + transparansi
 ├── scripts/generate-android-assets.mjs  # PNG ikon & splash dari logo gambar (sharp)
 ├── scripts/fetch-ocr-assets.mjs         # Aset OCR lokal (worker/wasm/bahasa)
-├── scripts/test-logic.mjs               # Uji parser nota, Sheets, ganti akun
+├── scripts/test-logic.mjs               # Uji parser nota, Sheets, ganti akun, laporan rentang
 ├── android/           # Project Android (Capacitor)
 ├── capacitor.config.ts
 ├── .env.example       # Contoh env build (tanpa nilai asli)
