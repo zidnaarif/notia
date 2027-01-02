@@ -1,18 +1,28 @@
 // Login & penyambungan ulang Google (untuk sinkron Sheets).
 //
 // Token akses hanya hidup di memori aplikasi; TIDAK masuk state, backup
-// JSON, atau log. Agar koneksi bertahan antar buka-tutup aplikasi, plugin
-// @capgo/capacitor-social-login menyimpan sesi Google di penyimpanan
-// privat perangkat (SharedPreferences MODE_PRIVATE milik aplikasi) dan
-// memulihkannya saat initialize(). Saat aplikasi dibuka dan pengguna
-// belum Keluar (currentEmail tersimpan), reconnectGoogle() mengambil
-// access token dari sesi itu — refresh senyap (filter akun yang sudah
-// pernah mengizinkan + auto-select) bila token lama kedaluwarsa — tanpa
-// menampilkan pemilih akun penuh. Keluar menghapus sesi plugin sekaligus
-// currentEmail, jadi aplikasi tidak menyambung otomatis lagi.
+// JSON, atau log. Saat aplikasi dibuka dan pengguna belum Keluar
+// (currentEmail tersimpan), reconnectGoogle() menyambung ulang SENYAP
+// TOTAL lewat plugin native GoogleSilentAuth (AuthorizationClient.
+// authorize, scope drive.file, akun terkunci ke email tersimpan):
+// bila izin sudah pernah diberikan, access token baru langsung kembali
+// tanpa UI; bila Google butuh interaksi, resolusinya tidak pernah
+// ditampilkan dan statusnya "belum tersambung" — popup Google hanya
+// boleh muncul dari aksi eksplisit pengguna menekan tombol Login.
+// (Jalur lama SocialLogin.refresh() Credential Manager memunculkan
+// bottom sheet "Sign in to Notia?" saat token kedaluwarsa, jadi tidak
+// dipakai lagi untuk penyambungan otomatis.) Keluar menghapus sesi
+// plugin sekaligus currentEmail, jadi aplikasi tidak menyambung
+// otomatis lagi.
 import { SocialLogin } from '@capgo/capacitor-social-login';
+import { registerPlugin } from '@capacitor/core';
 import { GOOGLE_WEB_CLIENT_ID } from './config';
-import { DRIVE_FILE_SCOPE } from './sheets';
+import { DRIVE_FILE_SCOPE, decideReconnect } from './sheets';
+
+interface GoogleSilentAuthPlugin {
+  authorize(opts: { scope: string; email: string }): Promise<{ accessToken: string }>;
+}
+const GoogleSilentAuth = registerPlugin<GoogleSilentAuthPlugin>('GoogleSilentAuth');
 
 let initialized = false;
 async function initializeGoogle(): Promise<void> {
@@ -61,53 +71,46 @@ export async function loginGoogle(): Promise<{ token: string; email: string }> {
 }
 
 /**
- * Sambungkan ulang senyap untuk email yang tersimpan (pengguna belum
- * Keluar). Mengembalikan access token baru scope drive.file.
- * Melempar Error bila sesi tidak ada/kedaluwarsa dan refresh senyap
- * gagal, atau akun yang kembali bukan email yang tersimpan (tidak
- * diam-diam berganti akun, agar konfigurasi sinkron tidak tertukar).
+ * Sambungkan ulang senyap total untuk email yang tersimpan (pengguna
+ * belum Keluar). Tidak pernah menampilkan popup/dialog apa pun:
+ * 1) otorisasi senyap native (AuthorizationClient) scope drive.file
+ *    terkunci ke email tersimpan — token segar tanpa UI bila izin
+ *    sudah pernah diberikan;
+ * 2) token sesi plugin tersimpan bila masih ada (email diverifikasi);
+ * 3) selain itu melempar Error "belum tersambung" dan pengguna menekan
+ *    tombol Login sendiri bila ingin menyambung.
  */
 export async function reconnectGoogle(expectedEmail: string): Promise<string> {
-  await initializeGoogle();
   const expected = expectedEmail.trim().toLowerCase();
 
-  const currentToken = async (): Promise<string | undefined> => {
-    const code = await SocialLogin.getAuthorizationCode({ provider: 'google' });
-    if (!code.accessToken) return undefined;
-    const email = await emailOfJwt(code.jwt);
-    if (email && email !== expected) {
-      throw new Error(
-        `Sesi Google di perangkat milik ${email}, bukan ${expected}. `
-        + 'Tekan Login Google & Pilih Akun untuk memilih akun yang benar.',
-      );
-    }
-    return code.accessToken;
-  };
-
-  // 1) Token tersimpan plugin masih berlaku? Langsung pakai, tanpa UI.
+  let silentToken: string | undefined;
   try {
-    const token = await currentToken();
-    if (token) return token;
-  } catch (e) {
-    // Ketidakcocokan akun harus berhenti di sini; sesi kosong/kedaluwarsa
-    // lanjut ke refresh senyap di bawah.
-    if (e instanceof Error && e.message.startsWith('Sesi Google di perangkat')) throw e;
+    const res = await GoogleSilentAuth.authorize({ scope: DRIVE_FILE_SCOPE, email: expected });
+    silentToken = res.accessToken || undefined;
+  } catch {
+    // Butuh interaksi / izin dicabut / offline: tetap senyap, tanpa popup.
+    silentToken = undefined;
   }
 
-  // 2) Refresh senyap: Credential Manager hanya menawarkan akun yang
-  //    sudah pernah mengizinkan aplikasi ini dan memilihnya otomatis.
-  await SocialLogin.refresh({
-    provider: 'google',
-    options: { scopes: [DRIVE_FILE_SCOPE] },
-  });
-  const token = await currentToken();
-  if (!token) {
-    throw new Error(
-      'Sesi Google tidak bisa disambungkan ulang otomatis. '
-      + 'Tekan Login Google & Pilih Akun untuk masuk lagi; data lokal tetap utuh.',
-    );
+  let storedToken: string | undefined;
+  if (!silentToken) {
+    try {
+      await initializeGoogle();
+      const code = await SocialLogin.getAuthorizationCode({ provider: 'google' });
+      if (code.accessToken) {
+        const email = await emailOfJwt(code.jwt);
+        if (!email || email === expected) storedToken = code.accessToken;
+        // Akun sesi berbeda: jangan dipakai, jangan diam-diam berganti akun.
+      }
+    } catch { /* sesi kosong: lanjut ke keputusan di bawah */ }
   }
-  return token;
+
+  const decision = decideReconnect({ silentToken, storedToken });
+  if (decision.action !== 'needs-login') return decision.token;
+  throw new Error(
+    'Belum tersambung ke Google. Tekan tombol Login Google & Pilih Akun '
+    + 'di halaman ini untuk menyambung; data lokal tetap utuh.',
+  );
 }
 
 /** Keluar permanen: sesi plugin dihapus, tidak ada auto-reconnect lagi. */
