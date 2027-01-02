@@ -7,6 +7,9 @@
 // jadi file "ind.traineddata.gz" tidak ada di dalam APK (yang ada
 // "ind.traineddata"). Karena itu data bahasa disimpan TANPA gzip dan
 // worker dibuat dengan gzip:false — jangan kembalikan ke .gz.
+// Semua varian core (termasuk relaxedsimd) wajib dibundel: worker
+// memilihnya sesuai kemampuan perangkat dan importScripts 404 bila
+// varian terpilih tidak ada (kasus 1.0.15 di HP modern).
 
 import { parseReceiptText } from './receipt';
 
