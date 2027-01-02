@@ -30,22 +30,27 @@ export default function ScanSheet({ outCategoryNames, close, onResult, onManual 
     setResult(null);
     setBusy(true);
     try {
-      const small = await shrinkImage(dataUrl, 1400);
+      const small = await shrinkImage(dataUrl, 900);
       setImage(small);
       setProgress('Menyiapkan OCR di perangkat…');
-      const text = await recognizeReceipt(small, (status, p) => {
+      const text = await recognizeReceipt(dataUrl, (status, p) => {
         setProgress(status === 'recognizing text'
           ? `Membaca nota… ${Math.round(p * 100)}%`
           : 'Menyiapkan OCR di perangkat…');
       });
       const parsed = parseReceiptText(text, outCategoryNames);
-      const thumb = await shrinkImage(small, 900);
+      const thumb = small;
       setResult({ parsed, image: thumb });
       if (!parsed.isReceipt) {
-        setError('Gambar ini sepertinya bukan nota, atau tulisannya tidak terbaca. Coba foto ulang lebih dekat, terang, dan tidak miring.');
+        setError(text.replace(/[^a-zA-Z]/g, '').length < 20
+          ? 'Tulisan di foto hampir tidak terbaca. Coba foto ulang lebih dekat, terang, dan kertasnya diratakan.'
+          : 'Gambar ini sepertinya bukan nota. Coba foto ulang lebih dekat, terang, dan tidak miring.');
       }
-    } catch {
-      setError('OCR gagal membaca foto ini. Coba foto ulang, atau isi pengeluaran manual.');
+    } catch (err) {
+      // Bedakan OCR-nya yang gagal jalan vs nota yang tidak terbaca:
+      // tampilkan penyebab singkatnya agar tidak dikira foto yang salah.
+      const detail = err instanceof Error ? err.message : String(err);
+      setError(`OCR tidak bisa jalan di perangkat ini (${detail.slice(0, 120)}). Coba lagi, atau isi pengeluaran manual.`);
     } finally {
       setBusy(false);
       setProgress('');
