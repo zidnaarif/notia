@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { parseReceiptText } from '../src/receipt.ts';
 import {
   applyImport, buildSheetsPayload, extractSpreadsheetId, getAccountConfig,
-  parseSheetsData, previewImport, shouldAutoReconnect, withAccountConfig, withCurrentAccount,
+  decideReconnect, parseSheetsData, previewImport, shouldAutoReconnect, withAccountConfig, withCurrentAccount,
 } from '../src/sheets.ts';
 import { accountBalance, defaultState, normalizeImportedState } from '../src/store.ts';
 import { chartBuckets, periodRange, totalsInRange } from '../src/period.ts';
@@ -306,6 +306,25 @@ check('auto-reconnect: ada email & belum logout -> sambung; sudah logout -> tida
   assert.equal(shouldAutoReconnect({ ...base, currentEmail: 'a@example.com', hasToken: true }), false);
   assert.equal(shouldAutoReconnect({ ...base, currentEmail: 'a@example.com', configured: false }), false);
   assert.equal(shouldAutoReconnect({ ...base, currentEmail: 'a@example.com', nativePlatform: false }), false);
+});
+
+check('reconnect senyap: token senyap > token tersimpan > perlu login, tanpa popup', () => {
+  // Token akses lama kedaluwarsa setelah lama tidak dibuka, otorisasi
+  // senyap memberi token baru: langsung tersambung tanpa user menekan apa pun.
+  assert.deepEqual(decideReconnect({ silentToken: 'baru', storedToken: 'lama' }),
+    { action: 'use-silent-token', token: 'baru' });
+  assert.deepEqual(decideReconnect({ silentToken: 'baru' }),
+    { action: 'use-silent-token', token: 'baru' });
+  // Otorisasi senyap gagal sesaat tapi token sesi masih ada: pakai itu.
+  assert.deepEqual(decideReconnect({ silentToken: undefined, storedToken: 'lama' }),
+    { action: 'use-stored-token', token: 'lama' });
+  // Izin dicabut / mustahil senyap: status belum tersambung, BUKAN popup;
+  // pengguna menekan tombol Login sendiri di halaman Google Sheets.
+  assert.deepEqual(decideReconnect({}), { action: 'needs-login' });
+  assert.deepEqual(decideReconnect({ silentToken: null, storedToken: null }),
+    { action: 'needs-login' });
+  assert.deepEqual(decideReconnect({ silentToken: '', storedToken: '' }),
+    { action: 'needs-login' });
 });
 
 // ---------- Periode ringkasan/statistik menggerakkan grafik ----------
