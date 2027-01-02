@@ -14,7 +14,7 @@ menjadi aplikasi Android. Data tersimpan **lokal di perangkat**
 
 - **Nama aplikasi:** Notia
 - **appId / package:** `id.notia.app`
-- **Versi:** 1.0.18 (versionCode 19)
+- **Versi:** 1.0.19 (versionCode 20)
 - **Lisensi:** MIT
 
 ## Fitur
@@ -70,7 +70,7 @@ menjadi aplikasi Android. Data tersimpan **lokal di perangkat**
   tetap jalan penuh.
 - **Laporan** (menu Lainnya → Laporan) — ekspor laporan keuangan dari
   **rentang tanggal tertentu** (Dari tanggal – Sampai tanggal, plus preset
-  Bulan ini, Bulan lalu, 3 bulan terakhir, Tahun ini, Semua) ke **PDF
+  Bulan ini, Bulan lalu, 3 bulan terakhir, Semua) ke **PDF
   bergrafik** dan **Excel (.xlsx)**, dibuat langsung di perangkat tanpa
   internet. PDF A4 berisi header logo+wordmark, tabel Ringkasan (saldo
   awal = saldo sebelum rentang, saldo akhir = saldo awal + arus kas
