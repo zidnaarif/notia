@@ -170,7 +170,20 @@ p { margin: 6px 0; }
 :root[data-theme='dark'] .donut-legend .acc-ic-investasi { color: #80cbc4; }
 
 /* Pilihan periode & rentang tanggal */
-.range-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+/* Preset rentang laporan: grid 2x2 sama lebar/tinggi, teks ter-center. */
+.preset-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-bottom: 14px; }
+.preset-grid .tab {
+  width: 100%; min-height: 48px; padding: 10px 8px; text-align: center;
+  white-space: normal; line-height: 1.25; font-size: 15px;
+}
+/* Input tanggal laporan: kolom minmax(0,…) + min-width:0 agar lebar
+   minimum bawaan input date WebView tidak mendorong kotak keluar kartu. */
+.range-inputs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-bottom: 14px; }
+.range-inputs .field { min-width: 0; }
+.range-inputs input[type='date'] {
+  width: 100%; min-width: 0; box-sizing: border-box;
+  padding: 12px 8px; font-size: 14px;
+}
 .chart-period { margin: -2px 0 10px; font-size: 13.5px; }
 .row-card.plain { padding: 4px 0 12px; }
 .row-end { text-align: right; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
