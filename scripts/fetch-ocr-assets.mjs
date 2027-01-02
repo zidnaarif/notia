@@ -5,7 +5,7 @@
 // di-commit (lihat .gitignore). Jalankan sebelum build APK / web:
 //   npm run assets:ocr
 // CI menjalankannya otomatis sebelum build.
-import { copyFile, mkdir, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -32,14 +32,18 @@ for (const [src, dest] of copies) {
 }
 
 // Data bahasa Indonesia + Inggris (tessdata_fast, model LSTM).
+// Disimpan TANPA gzip: aapt Android mengupas ekstensi .gz dari aset APK
+// (file tersimpan sebagai .traineddata), sehingga permintaan
+// "ind.traineddata.gz" di perangkat 404 dan OCR gagal jalan.
+// Worker dibuat dengan gzip:false di src/ocr.ts.
 for (const lang of ['ind', 'eng']) {
-  const dest = path.join(langDir, `${lang}.traineddata.gz`);
-  if (await exists(dest)) { console.log('exists', `${lang}.traineddata.gz`); continue; }
+  const dest = path.join(langDir, `${lang}.traineddata`);
+  await rm(`${dest}.gz`, { force: true });
+  if (await exists(dest)) { console.log('exists', `${lang}.traineddata`); continue; }
   const url = `https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/${lang}.traineddata`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Gagal mengunduh ${url}: HTTP ${res.status}`);
-  const { gzipSync } = await import('node:zlib');
-  await writeFile(dest, gzipSync(Buffer.from(await res.arrayBuffer())));
-  console.log('downloaded', `${lang}.traineddata.gz`);
+  await writeFile(dest, Buffer.from(await res.arrayBuffer()));
+  console.log('downloaded', `${lang}.traineddata`);
 }
 console.log('Selesai: aset OCR lokal siap di public/tesseract/');
