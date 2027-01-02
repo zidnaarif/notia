@@ -7,7 +7,7 @@ import {
   AlertCircle, AlertTriangle, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp,
   BarChart3, Bell, CalendarClock, CheckCircle2, ChevronDown, ChevronRight, ChevronUp,
   Banknote, Eye, EyeOff, FileText, HandCoins, History as HistoryIcon, Home, Info, Landmark, Moon, MoreHorizontal,
-  Copy, Pencil, PiggyBank, Plus, ReceiptText, ScanLine, Settings as SettingsIcon, Sheet, Sun, Tag, Target, Trash2, TrendingUp,
+  Copy, FileDown, Pencil, PiggyBank, Plus, ReceiptText, ScanLine, Settings as SettingsIcon, Sheet, Sun, Tag, Target, Trash2, TrendingUp,
   Wallet, X,
 } from 'lucide-react';
 import {
@@ -31,8 +31,13 @@ import {
   totalsInRange,
 } from './period';
 import type { DateRange, Period } from './period';
+import {
+  buildReport, buildReportPdf, buildReportXlsx, presetRange, REPORT_PRESETS,
+  reportFileName, validateRange,
+} from './report';
+import type { ReportPdfAssets, ReportPreset } from './report';
 
-type View = 'home' | 'stats' | 'accounts' | 'more' | 'history' | 'budgets' | 'liabilities' | 'debts' | 'recurring' | 'categories' | 'settings' | 'sheets';
+type View = 'home' | 'stats' | 'accounts' | 'more' | 'history' | 'budgets' | 'liabilities' | 'debts' | 'recurring' | 'categories' | 'settings' | 'sheets' | 'report';
 type Modal =
   | { kind: 'tx'; editId?: string; preset?: TxType; scan?: ScanResult }
   | { kind: 'account'; editId?: string }
@@ -55,6 +60,26 @@ async function saveFile(name: string, content: string, mime: string) {
     return;
   }
   const url = URL.createObjectURL(new Blob([content], { type: mime }));
+  const a = document.createElement('a');
+  a.href = url; a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+const bytesToBase64 = (bytes: Uint8Array): string => {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+};
+
+async function saveFileBinary(name: string, bytes: Uint8Array, mime: string) {
+  if (Capacitor.isNativePlatform()) {
+    // Tanpa encoding = data base64: cara Filesystem menyimpan file biner.
+    const res = await Filesystem.writeFile({ path: name, data: bytesToBase64(bytes), directory: Directory.Documents });
+    await Share.share({ title: name, files: [res.uri] });
+    return;
+  }
+  const url = URL.createObjectURL(new Blob([bytes.buffer as ArrayBuffer], { type: mime }));
   const a = document.createElement('a');
   a.href = url; a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
@@ -415,6 +440,9 @@ export default function App() {
             }}
             back={() => setView('more')} />
         )}
+        {view === 'report' && (
+          <ReportPage state={state} setToast={setToast} back={() => setView('more')} />
+        )}
         {view === 'categories' && <Categories state={state} update={update} setToast={setToast} back={() => setView('settings')} />}
         {view === 'settings' && (
           <Settings state={state} update={update} setState={setState} setToast={setToast} go={setView} back={() => setView('more')} />
@@ -439,7 +467,7 @@ export default function App() {
         <button className={view === 'stats' ? 'active' : ''} onClick={() => setView('stats')}><span><BarChart3 size={22} /></span>Statistik</button>
         <button className="fab" aria-label="Tambah transaksi" onClick={() => openTx('out')}><Plus size={34} strokeWidth={2.2} /></button>
         <button className={view === 'accounts' ? 'active' : ''} onClick={() => setView('accounts')}><span><Wallet size={22} /></span>Akun</button>
-        <button className={['more', 'history', 'budgets', 'liabilities', 'debts', 'recurring', 'categories', 'settings', 'sheets'].includes(view) ? 'active' : ''} onClick={() => setView('more')}><span><MoreHorizontal size={22} /></span>Lainnya</button>
+        <button className={['more', 'history', 'budgets', 'liabilities', 'debts', 'recurring', 'categories', 'settings', 'sheets', 'report'].includes(view) ? 'active' : ''} onClick={() => setView('more')}><span><MoreHorizontal size={22} /></span>Lainnya</button>
       </nav>
 
       {showNotif && (
@@ -806,6 +834,7 @@ function Accounts({ state, onAdd, onEdit, onDelete }: { state: NotiaState; onAdd
 function More({ go, sample, onScan }: { go: (v: View) => void; sample: boolean; onScan: () => void }) {
   const items: { view: View; icon: React.ReactNode; title: string; sub: string }[] = [
     { view: 'history', icon: <HistoryIcon size={21} />, title: 'Riwayat Transaksi', sub: 'Cari, filter, duplikasi & ubah catatan' },
+    { view: 'report', icon: <FileDown size={21} />, title: 'Laporan', sub: 'Ekspor PDF bergrafik & Excel per rentang tanggal' },
     { view: 'budgets', icon: <Target size={21} />, title: 'Anggaran Bulanan', sub: 'Batas per kategori & peringatan 80/90/100%' },
     { view: 'liabilities', icon: <Wallet size={21} />, title: 'Cicilan & Liabilitas', sub: 'Motor, mobil, KPR, PayLater & jadwal bayar' },
     { view: 'debts', icon: <HandCoins size={21} />, title: 'Hutang & Piutang', sub: 'Catatan pinjaman & pembayaran sebagian' },
@@ -1107,6 +1136,120 @@ function Categories({ state, update, setToast, back }: {
   );
 }
 
+async function fetchReportAssets(): Promise<ReportPdfAssets> {
+  const asDataUrl = async (path: string): Promise<string | undefined> => {
+    try {
+      const res = await fetch(path);
+      if (!res.ok) return undefined;
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      const mime = path.endsWith('.png') ? 'image/png' : 'application/octet-stream';
+      return `data:${mime};base64,${bytesToBase64(bytes)}`;
+    } catch { return undefined; }
+  };
+  const asBase64 = async (path: string): Promise<string | undefined> => {
+    try {
+      const res = await fetch(path);
+      if (!res.ok) return undefined;
+      return bytesToBase64(new Uint8Array(await res.arrayBuffer()));
+    } catch { return undefined; }
+  };
+  const [logoDataUrl, wordmarkDataUrl, fontRegularBase64, fontBoldBase64] = await Promise.all([
+    asDataUrl('/logo-notia.png'),
+    asDataUrl('/wordmark-notia.png'),
+    asBase64('/fonts/plus-jakarta-sans-400.ttf'),
+    asBase64('/fonts/plus-jakarta-sans-700.ttf'),
+  ]);
+  return { logoDataUrl, wordmarkDataUrl, fontRegularBase64, fontBoldBase64 };
+}
+
+function ReportPage({ state, setToast, back }: {
+  state: NotiaState; setToast: (m: string) => void; back: () => void;
+}) {
+  const [preset, setPreset] = useState<ReportPreset | 'custom'>('bulan-ini');
+  const [range, setRange] = useState<DateRange>(() => presetRange('bulan-ini', state));
+  const [busy, setBusy] = useState<'pdf' | 'xlsx' | null>(null);
+  const error = validateRange(range.from, range.to);
+  const report = useMemo(
+    () => (error ? null : buildReport(state, range.from, range.to)),
+    [state, range, error],
+  );
+  const pickPreset = (p: ReportPreset) => {
+    setPreset(p);
+    setRange(presetRange(p, state));
+  };
+  const exportPdf = async () => {
+    if (!report || busy) return;
+    setBusy('pdf');
+    try {
+      const assets = await fetchReportAssets();
+      await saveFileBinary(reportFileName(report, 'pdf'),
+        await buildReportPdf(report, assets), 'application/pdf');
+      setToast('Laporan PDF dibuat.');
+    } catch { setToast('Ekspor PDF dibatalkan/gagal.'); }
+    setBusy(null);
+  };
+  const exportXlsx = async () => {
+    if (!report || busy) return;
+    setBusy('xlsx');
+    try {
+      await saveFileBinary(reportFileName(report, 'xlsx'), buildReportXlsx(report),
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      setToast('Laporan Excel dibuat.');
+    } catch { setToast('Ekspor Excel dibatalkan/gagal.'); }
+    setBusy(null);
+  };
+  return (
+    <>
+      <PageHead title="Laporan" sub="PDF bergrafik & Excel dari rentang tanggal pilihanmu" back={back} />
+      <div className="card">
+        <h3>Rentang Tanggal</h3>
+        <div className="tabs wrap">
+          {REPORT_PRESETS.map((p) => (
+            <button key={p.id} className={preset === p.id ? 'tab active' : 'tab'}
+              onClick={() => pickPreset(p.id)}>{p.label}</button>
+          ))}
+        </div>
+        <div className="range-inputs">
+          <label className="field"><span>Dari tanggal</span>
+            <input type="date" value={range.from}
+              onChange={(e) => { setPreset('custom'); setRange({ ...range, from: e.target.value }); }} />
+          </label>
+          <label className="field"><span>Sampai tanggal</span>
+            <input type="date" value={range.to}
+              onChange={(e) => { setPreset('custom'); setRange({ ...range, to: e.target.value }); }} />
+          </label>
+        </div>
+        {error && <p className="warn-box">{error}</p>}
+        {report && (
+          <p className="muted">
+            Periode <strong>{report.periodLabel}</strong> ({fmtDate(report.from)} – {fmtDate(report.to)}):
+            {' '}{report.txCount} transaksi, pemasukan {rp(report.income)},
+            pengeluaran {rp(report.expense)}, saldo {rp(report.openingBalance)} → {rp(report.closingBalance)}.
+            {report.txCount === 0 && ' Rentang ini kosong — laporan tetap bisa dibuat dengan angka saldo berjalan.'}
+          </p>
+        )}
+      </div>
+      <div className="card">
+        <h3 className="h3-ic"><FileDown size={19} /> Ekspor Laporan</h3>
+        <p className="muted">
+          PDF berisi ringkasan, grafik (batang per {report?.bucketKind ?? 'minggu'}, donut kategori,
+          saldo berjalan), saldo per akun, anggaran vs realisasi, dan transaksi lengkap.
+          Excel berisi sheet Ringkasan, Transaksi, Akun, dan Anggaran. Keduanya dibuat
+          langsung di perangkat, tanpa internet.
+        </p>
+        <div className="col-gap">
+          <button className="btn primary full" disabled={!report || !!busy} onClick={exportPdf}>
+            {busy === 'pdf' ? 'Membuat PDF…' : 'Ekspor PDF Bergrafik'}
+          </button>
+          <button className="btn ghost full" disabled={!report || !!busy} onClick={exportXlsx}>
+            {busy === 'xlsx' ? 'Membuat Excel…' : 'Ekspor Excel (.xlsx)'}
+          </button>
+        </div>
+      </div>
+    </>
+  );
+}
+
 function Settings({ state, update, setState, setToast, go, back }: {
   state: NotiaState; update: (fn: (s: NotiaState) => NotiaState) => void;
   setState: (s: NotiaState) => void; setToast: (m: string) => void; go: (v: View) => void; back: () => void;
@@ -1178,7 +1321,7 @@ function Settings({ state, update, setState, setToast, go, back }: {
       </div>
       <div className="brand-card">
         <NotiaLogo size={36} light />
-        <div><Wordmark dark height={25} /><div className="tagline light">Notia v1.0.17 • Catat pemasukan &amp; pengeluaran harian</div></div>
+        <div><Wordmark dark height={25} /><div className="tagline light">Notia v1.0.18 • Catat pemasukan &amp; pengeluaran harian</div></div>
       </div>
       <p className="muted note">Scan nota bekerja di perangkat (OCR lokal). Sinkron Google Sheets bersifat opsional — login dengan akun Google mana pun lewat menu Google Sheets.</p>
     </>
