@@ -19,12 +19,19 @@ async function exists(file) {
 }
 
 // Worker + core dari node_modules (sudah terpasang lewat npm install).
+// PENTING: salin SEMUA varian core, termasuk relaxedsimd. Worker memilih
+// varian berdasarkan kemampuan CPU/WebView perangkat: di HP modern yang
+// mendukung relaxed SIMD ia meminta tesseract-core-relaxedsimd-lstm.wasm.js
+// — bila file itu tidak dibundel, importScripts di dalam worker gagal
+// NetworkError 404 dan OCR tidak bisa jalan sama sekali (kasus 1.0.15).
 const copies = [
   ['node_modules/tesseract.js/dist/worker.min.js', 'worker.min.js'],
   ['node_modules/tesseract.js-core/tesseract-core.wasm.js', 'tesseract-core.wasm.js'],
   ['node_modules/tesseract.js-core/tesseract-core-simd.wasm.js', 'tesseract-core-simd.wasm.js'],
   ['node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js', 'tesseract-core-lstm.wasm.js'],
   ['node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js', 'tesseract-core-simd-lstm.wasm.js'],
+  ['node_modules/tesseract.js-core/tesseract-core-relaxedsimd.wasm.js', 'tesseract-core-relaxedsimd.wasm.js'],
+  ['node_modules/tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm.js', 'tesseract-core-relaxedsimd-lstm.wasm.js'],
 ];
 for (const [src, dest] of copies) {
   await copyFile(path.join(root, src), path.join(outDir, dest));
