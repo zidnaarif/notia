@@ -9,9 +9,14 @@ import {
 } from '../src/sheets.ts';
 import { accountBalance, defaultState, normalizeImportedState, sortTxNewestFirst } from '../src/store.ts';
 import { chartBuckets, periodRange, totalsInRange } from '../src/period.ts';
+import {
+  buildReport, buildReportPdf, buildReportXlsx, presetRange, reportFileName,
+  validateRange,
+} from '../src/report.ts';
 
 let passed = 0;
-const check = (name, fn) => { fn(); passed++; console.log(`ok - ${name}`); };
+const pending = [];
+const check = (name, fn) => { pending.push(Promise.resolve().then(fn).then(() => { passed++; console.log(`ok - ${name}`); })); };
 
 // ---------- Parser nota ----------
 const receiptText = `
@@ -445,4 +450,123 @@ check('sheets: createdAt ikut payload Dibuat Pada dan terbaca kembali', () => {
 });
 
 
+// ---------- Laporan per rentang tanggal ----------
+// Dataset persis contoh laporan Januari 2027 yang disetujui user.
+function contohJanuari() {
+  const state = defaultState();
+  const cat = (kind, name) => state.categories.find((c) => c.kind === kind && c.name === name).id;
+  state.accounts = [
+    { id: 'bca', name: 'BCA', type: 'Bank', initial: 5000000 },
+    { id: 'tunai', name: 'Tunai', type: 'Tunai', initial: 500000 },
+    { id: 'ewallet', name: 'E-Wallet', type: 'E-Wallet', initial: 500000 },
+    { id: 'tabungan', name: 'Tabungan', type: 'Tabungan', initial: 2000000 },
+  ];
+  const tx = (id, type, amount, category, accountId, toAccountId, date, note) => ({
+    id, type, amount, categoryId: category ? cat(type, category) : undefined,
+    accountId, toAccountId, date, note, createdAt: Date.parse(date),
+  });
+  state.transactions = [
+    tx('1', 'in', 6500000, 'Gaji', 'bca', undefined, '2027-01-01', 'Gaji Januari'),
+    tx('2', 'out', 45000, 'Makan & Minum', 'tunai', undefined, '2027-01-02', 'Makan siang'),
+    tx('3', 'out', 120000, 'Belanja', 'ewallet', undefined, '2027-01-03', 'Belanja kebutuhan'),
+    tx('4', 'out', 50000, 'Transportasi', 'tunai', undefined, '2027-01-05', 'Bensin'),
+    tx('5', 'out', 350000, 'Tagihan', 'bca', undefined, '2027-01-07', 'Listrik & internet'),
+    tx('6', 'transfer', 1000000, null, 'bca', 'tabungan', '2027-01-10', 'Nabung rutin'),
+    tx('7', 'out', 68000, 'Makan & Minum', 'ewallet', undefined, '2027-01-12', 'Kopi & camilan'),
+    tx('8', 'in', 750000, 'Hasil Usaha', 'bca', undefined, '2027-01-15', 'Hasil usaha sampingan'),
+    tx('9', 'out', 425000, 'Belanja', 'bca', undefined, '2027-01-18', 'Belanja bulanan'),
+    tx('10', 'out', 85000, 'Kesehatan', 'tunai', undefined, '2027-01-20', 'Vitamin & obat'),
+    tx('11', 'out', 99000, 'Hiburan', 'ewallet', undefined, '2027-01-22', 'Langganan streaming'),
+    tx('12', 'out', 75000, 'Transportasi', 'ewallet', undefined, '2027-01-25', 'Transportasi online'),
+    tx('13', 'out', 55000, 'Makan & Minum', 'tunai', undefined, '2027-01-28', 'Makan malam'),
+    tx('14', 'transfer', 300000, null, 'bca', 'tunai', '2027-01-30', 'Tarik tunai'),
+  ];
+  state.budgets = [
+    ['Makan & Minum', 600000], ['Belanja', 700000], ['Transportasi', 300000],
+    ['Tagihan', 400000], ['Hiburan', 200000], ['Kesehatan', 200000],
+  ].map(([name, amount], i) => ({ id: `b${i}`, categoryId: cat('out', name), amount }));
+  return state;
+}
+
+check('laporan: angka contoh Januari 2027 sama dengan contoh yang disetujui', () => {
+  const r = buildReport(contohJanuari(), '2027-01-01', '2027-01-31');
+  assert.equal(r.periodLabel, 'Januari 2027');
+  assert.equal(r.openingBalance, 8000000);
+  assert.equal(r.income, 7250000);
+  assert.equal(r.expense, 1372000);
+  assert.equal(r.net, 5878000);
+  assert.equal(r.closingBalance, 13878000);
+  assert.equal(r.savingTotal, 1000000);
+  assert.equal(r.savingRatio, 13.8);
+  assert.equal(r.txCount, 14);
+  assert.deepEqual(r.accounts.map((a) => a.closing), [10175000, 565000, 138000, 3000000]);
+  assert.deepEqual(
+    r.expenseByCategory.map((c) => [c.name, c.total, c.pct]),
+    [['Belanja', 545000, 39.7], ['Tagihan', 350000, 25.5], ['Makan & Minum', 168000, 12.2],
+     ['Transportasi', 125000, 9.1], ['Hiburan', 99000, 7.2], ['Kesehatan', 85000, 6.2]],
+  );
+  // Batang mingguan: totalnya harus sama dengan total periode.
+  assert.equal(r.bucketKind, 'minggu');
+  assert.deepEqual(r.buckets.map((b) => b.income), [6500000, 0, 750000, 0, 0]);
+  assert.deepEqual(r.buckets.map((b) => b.expense), [565000, 68000, 510000, 229000, 0]);
+  // Saldo berjalan berakhir tepat di saldo akhir; transfer tidak mengubahnya.
+  assert.equal(r.balanceSeries.at(-1).balance, 13878000);
+  assert.equal(r.balanceSeries.find((p) => p.date === '2027-01-10').balance,
+    r.balanceSeries.find((p) => p.date === '2027-01-09').balance);
+  const tagihan = r.budgets.find((b) => b.name === 'Tagihan');
+  assert.deepEqual([tagihan.budget, tagihan.realized, tagihan.pct], [400000, 350000, 88]);
+  assert.equal(reportFileName(r, 'pdf'), 'Laporan-Notia-2027-01-01_sd_2027-01-31.pdf');
+});
+
+check('laporan: rentang tertentu hanya menarik transaksi di dalam rentang', () => {
+  const state = contohJanuari();
+  // Transaksi di luar rentang: sebelum (masuk saldo awal) dan sesudah (diabaikan).
+  state.transactions.push(
+    { id: 'pre', type: 'in', amount: 1000000, accountId: 'bca', date: '2026-12-20', note: 'sebelum' },
+    { id: 'post', type: 'out', amount: 999000, accountId: 'bca', date: '2027-02-05', note: 'sesudah' },
+  );
+  const r = buildReport(state, '2027-01-08', '2027-01-21');
+  assert.equal(r.openingBalance, 8000000 + 1000000 + 6500000 - 565000);
+  assert.equal(r.income, 750000);
+  assert.equal(r.expense, 68000 + 425000 + 85000);
+  assert.equal(r.closingBalance, r.openingBalance + r.net);
+  assert.equal(r.txCount, 5); // transfer nabung + 4 transaksi lain di rentang
+  assert.equal(r.savingTotal, 1000000);
+  // Rentang kosong tetap menghasilkan laporan angka nol/saldo berjalan.
+  const kosong = buildReport(state, '2027-03-01', '2027-03-31');
+  assert.equal(kosong.txCount, 0);
+  assert.equal(kosong.income + kosong.expense, 0);
+  assert.equal(kosong.openingBalance, kosong.closingBalance);
+  assert.equal(validateRange('2027-02-01', '2027-01-01') !== null, true);
+  assert.equal(validateRange('2027-01-01', '2027-01-31'), null);
+});
+
+check('laporan: rentang panjang dikelompokkan per bulan, anggaran dikali bulan', () => {
+  const r = buildReport(contohJanuari(), '2026-11-01', '2027-02-28');
+  assert.equal(r.bucketKind, 'bulan');
+  assert.deepEqual(r.buckets.map((b) => b.label), ['Nov 26', 'Des 26', 'Jan 27', 'Feb 27']);
+  assert.equal(r.buckets.reduce((s, b) => s + b.income, 0), 7250000);
+  assert.equal(r.budgetMonths, 4);
+  assert.equal(r.budgets.find((b) => b.name === 'Belanja').budget, 2800000);
+  const preset = presetRange('bulan-lalu', contohJanuari(), new Date(2027, 1, 15));
+  assert.deepEqual(preset, { from: '2027-01-01', to: '2027-01-31' });
+  const semua = presetRange('semua', contohJanuari(), new Date(2027, 1, 15));
+  assert.equal(semua.from, '2027-01-01');
+});
+
+check('laporan: PDF dan Excel ter-generate dari data contoh', async () => {
+  const r = buildReport(contohJanuari(), '2027-01-01', '2027-01-31');
+  const pdf = await buildReportPdf(r);
+  assert.equal(new TextDecoder().decode(pdf.slice(0, 5)), '%PDF-');
+  assert.ok(pdf.length > 10000, `PDF terlalu kecil: ${pdf.length}`);
+  const xlsx = buildReportXlsx(r);
+  assert.deepEqual([...xlsx.slice(0, 2)], [0x50, 0x4b]); // PK zip
+  const text = new TextDecoder().decode(xlsx);
+  for (const needle of ['Ringkasan', 'Transaksi', 'Akun', 'Anggaran',
+    '<v>7250000</v>', '<v>-1372000</v>', '<v>13878000</v>', '#,##0'])
+    assert.ok(text.includes(needle), `xlsx tidak memuat ${needle}`);
+});
+
+
+await Promise.all(pending);
 console.log(`\nSemua ${passed} uji logika lolos.`);
