@@ -1203,7 +1203,7 @@ function ReportPage({ state, setToast, back }: {
       <PageHead title="Laporan" sub="PDF bergrafik & Excel dari rentang tanggal pilihanmu" back={back} />
       <div className="card">
         <h3>Rentang Tanggal</h3>
-        <div className="tabs wrap">
+        <div className="preset-grid">
           {REPORT_PRESETS.map((p) => (
             <button key={p.id} className={preset === p.id ? 'tab active' : 'tab'}
               onClick={() => pickPreset(p.id)}>{p.label}</button>
@@ -1321,7 +1321,7 @@ function Settings({ state, update, setState, setToast, go, back }: {
       </div>
       <div className="brand-card">
         <NotiaLogo size={36} light />
-        <div><Wordmark dark height={25} /><div className="tagline light">Notia v1.0.18 • Catat pemasukan &amp; pengeluaran harian</div></div>
+        <div><Wordmark dark height={25} /><div className="tagline light">Notia v1.0.19 • Catat pemasukan &amp; pengeluaran harian</div></div>
       </div>
       <p className="muted note">Scan nota bekerja di perangkat (OCR lokal). Sinkron Google Sheets bersifat opsional — login dengan akun Google mana pun lewat menu Google Sheets.</p>
     </>
