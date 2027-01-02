@@ -55,10 +55,15 @@ menjadi aplikasi Android. Data tersimpan **lokal di perangkat**
 - **Google Sheets (opsional, multi-pengguna)** — login Google selalu
   menampilkan pemilih akun, jadi email mana pun di perangkat bisa dipakai;
   ada tombol Ganti Akun dan Keluar. Setelah login, koneksi bertahan antar
-  buka-tutup aplikasi: saat aplikasi dibuka lagi, sesi Google disambungkan
-  ulang otomatis tanpa pemilih akun (status "Menyambungkan ulang…" di
-  halaman Google Sheets) dan perubahan yang tertunda langsung terkirim;
-  menekan Keluar memutus permanen sampai login manual lagi. Konfigurasi sinkron disimpan per email,
+  buka-tutup aplikasi, termasuk setelah lama tidak dibuka: status
+  tersambung, email, dan konfigurasi spreadsheet per akun tersimpan
+  permanen di perangkat, dan saat aplikasi dibuka lagi token akses baru
+  diambil senyap lewat otorisasi yang sudah pernah disetujui — tanpa
+  popup dan tanpa pemilih akun — lalu perubahan yang tertunda langsung
+  terkirim. Hanya bila izin Google dicabut / kata sandi berubah sehingga
+  otorisasi senyap mustahil, halaman Google Sheets menampilkan status
+  belum tersambung dan pengguna menekan tombol Login sendiri; menekan
+  Keluar memutus permanen sampai login manual lagi. Konfigurasi sinkron disimpan per email,
   spreadsheet dibuat di Drive akun yang sedang login, sinkron otomatis
   aplikasi → Sheets, plus tarik data Sheets → aplikasi dengan pratinjau dan
   mode Gabungkan / Ganti Semua. Tanpa diaktifkan, aplikasi dan backup JSON
@@ -172,20 +177,26 @@ agar pengguna bisa memilih spreadsheet lama secara eksplisit adalah
 pengembangan berikutnya (membutuhkan konfigurasi tambahan).
 
 Token akses hanya hidup di memori aplikasi; tidak disimpan di state,
-backup JSON, atau log. Agar koneksi tidak reset tiap aplikasi ditutup,
-sesi Google disimpan plugin login (`@capgo/capacitor-social-login`) di
-penyimpanan privat perangkat (SharedPreferences `MODE_PRIVATE` milik
-aplikasi — tidak ada penyimpanan aman terenkripsi terpisah di stack ini)
-dan disambungkan ulang senyap saat aplikasi dibuka: token tersimpan
-dipakai bila masih berlaku, selain itu `refresh()` Credential Manager
-hanya menawarkan akun yang sudah pernah mengizinkan aplikasi ini
-(filter akun terotorisasi + auto-select) untuk mengambil access token
-baru scope `drive.file`. Penyambungan hanya berjalan bila email
-tersimpan (pengguna belum Keluar); Keluar menghapus sesi plugin dan
-email tersimpan, jadi tidak ada penyambungan otomatis setelahnya. Bila
-penyambungan ulang gagal (izin dicabut, offline, akun berbeda), halaman
-Google Sheets menampilkan pesan jujur dan tombol Login tetap tersedia;
-data lokal tidak berubah.
+backup JSON, atau log. Koneksi awet jangka panjang bukan karena token
+akses disimpan lama (token akses Google memang kedaluwarsa ±1 jam),
+melainkan karena izin `drive.file` yang pernah disetujui pengguna
+tersimpan di akun Google-nya: status tersambung, email, dan konfigurasi
+spreadsheet per akun disimpan permanen di perangkat (state aplikasi +
+sesi plugin login di SharedPreferences `MODE_PRIVATE`), dan tiap
+aplikasi dibuka — termasuk setelah berminggu-minggu tidak dibuka —
+plugin native lokal `GoogleSilentAuth`
+(`android/.../GoogleSilentAuthPlugin.java`, AuthorizationClient dari
+play-services-auth) meminta access token baru scope `drive.file`
+terkunci ke email tersimpan. Bila izin masih berlaku, token kembali
+tanpa UI apa pun dan sinkron langsung jalan lagi; bila Google
+mengembalikan resolusi yang butuh interaksi, resolusi itu sengaja
+tidak pernah ditampilkan dari jalur otomatis — tidak ada popup saat
+membuka aplikasi. Batasnya: bila pengguna mencabut izin Notia di akun
+Google, mengganti kata sandi, atau menekan Keluar (menghapus sesi
+plugin + email tersimpan), otorisasi senyap tidak bisa lagi dan
+halaman Google Sheets menampilkan status belum tersambung dengan
+tombol Login untuk menyambung ulang secara eksplisit; data lokal dan
+konfigurasi spreadsheet tidak berubah.
 
 ## Menjalankan versi web (pengembangan)
 
