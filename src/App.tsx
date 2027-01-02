@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import {
   accountBalance, budgetUsed, defaultState, fmtDate, formatInput, inMonth, loadState,
-  monthTotals, normalizeImportedState, parseAmount, rp, sampleState, saveState, todayISO, uid,
+  monthTotals, normalizeImportedState, parseAmount, rp, sampleState, saveState, sortTxNewestFirst, todayISO, uid,
 } from './store';
 import type {
   Account, AccountType, Budget, Category, Debt, Liability, NotiaState, Recurring, Tx, TxType,
@@ -363,7 +363,7 @@ export default function App() {
 
             <section>
               <div className="card-head"><h3>Transaksi Terbaru</h3><button className="link" onClick={() => setView('history')}>Lihat Semua</button></div>
-              <TxList txs={[...state.transactions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5)}
+              <TxList txs={sortTxNewestFirst(state.transactions).slice(0, 5)}
                 catName={catName} accName={accName} emptyText="Belum ada transaksi. Tap tombol + untuk mencatat." />
             </section>
           </>
@@ -379,7 +379,7 @@ export default function App() {
           <History state={state} catName={catName} accName={accName}
             onEdit={(id) => setModal({ kind: 'tx', editId: id })}
             onDelete={(id) => update((s) => { s.transactions = s.transactions.filter((t) => t.id !== id); return s; })}
-            onDuplicate={(t) => { update((s) => { s.transactions.push({ ...t, id: uid(), date: todayISO() }); return s; }); setToast('Transaksi diduplikasi ke hari ini.'); }}
+            onDuplicate={(t) => { update((s) => { s.transactions.push({ ...t, id: uid(), date: todayISO(), createdAt: Date.now() }); return s; }); setToast('Transaksi diduplikasi ke hari ini.'); }}
             back={() => setView('more')} />
         )}
         {view === 'budgets' && (
@@ -400,7 +400,7 @@ export default function App() {
             onDelete={(id) => update((s) => { s.recurring = s.recurring.filter((r) => r.id !== id); return s; })}
             onApply={(r) => {
               update((s) => {
-                s.transactions.push({ id: uid(), type: r.type, amount: r.amount, categoryId: r.categoryId, accountId: r.accountId, date: todayISO(), note: r.name });
+                s.transactions.push({ id: uid(), type: r.type, amount: r.amount, categoryId: r.categoryId, accountId: r.accountId, date: todayISO(), note: r.name, createdAt: Date.now() });
                 const item = s.recurring.find((x) => x.id === r.id);
                 if (item) {
                   const d = new Date(item.nextDate + 'T00:00:00');
@@ -847,11 +847,10 @@ function History({ state, catName, accName, onEdit, onDelete, onDuplicate, back 
   const [acc, setAcc] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const txs = state.transactions
+  const txs = sortTxNewestFirst(state.transactions
     .filter((t) => (!q || (t.note + catName(t.categoryId) + accName(t.accountId)).toLowerCase().includes(q.toLowerCase()))
       && (!type || t.type === type) && (!cat || t.categoryId === cat) && (!acc || t.accountId === acc || t.toAccountId === acc)
-      && (!from || t.date >= from) && (!to || t.date <= to))
-    .sort((a, b) => b.date.localeCompare(a.date));
+      && (!from || t.date >= from) && (!to || t.date <= to)));
   return (
     <>
       <PageHead title="Riwayat Transaksi" back={back} />
@@ -1179,7 +1178,7 @@ function Settings({ state, update, setState, setToast, go, back }: {
       </div>
       <div className="brand-card">
         <NotiaLogo size={36} light />
-        <div><Wordmark dark height={25} /><div className="tagline light">Notia v1.0.16 • Catat pemasukan &amp; pengeluaran harian</div></div>
+        <div><Wordmark dark height={25} /><div className="tagline light">Notia v1.0.17 • Catat pemasukan &amp; pengeluaran harian</div></div>
       </div>
       <p className="muted note">Scan nota bekerja di perangkat (OCR lokal). Sinkron Google Sheets bersifat opsional — login dengan akun Google mana pun lewat menu Google Sheets.</p>
     </>
@@ -1271,6 +1270,7 @@ function ModalForm({ modal, state, close, save, onScan }: {
         categoryId: txType === 'in' || txType === 'out' ? categoryId : undefined,
         accountId, toAccountId: txType === 'transfer' || txType === 'saving' ? toAccountId : undefined,
         date, note: note.trim(),
+        createdAt: editTx ? editTx.createdAt : Date.now(),
         receipt: scan
           ? {
               image: scan.image, merchant: scan.parsed.merchant,
