@@ -45,4 +45,28 @@ try {
   await writeFile(dest, Buffer.from(await res.arrayBuffer()));
   console.log('downloaded plus-jakarta-sans.woff2');
 }
+
+// TTF statis bobot 400 & 700 untuk menanam font yang sama ke PDF laporan
+// (jsPDF addFont butuh TTF, bukan woff2 variable). UA lama membuat Google
+// Fonts mengembalikan URL .ttf.
+for (const weight of [400, 700]) {
+  const destTtf = path.join(outDir, `plus-jakarta-sans-${weight}.ttf`);
+  try {
+    await access(destTtf);
+    console.log(`exists plus-jakarta-sans-${weight}.ttf`);
+  } catch {
+    const cssRes = await fetch(
+      `https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@${weight}&display=swap`,
+      { headers: { 'User-Agent': 'Mozilla/5.0' } },
+    );
+    if (!cssRes.ok) throw new Error(`Gagal mengambil CSS TTF ${weight}: ${cssRes.status}`);
+    const url = (await cssRes.text()).match(/url\((https:[^)]+\.ttf)\)/)?.[1];
+    if (!url) throw new Error(`URL TTF Plus Jakarta Sans ${weight} tidak ditemukan`);
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Gagal mengunduh TTF ${weight}: ${res.status}`);
+    await writeFile(destTtf, Buffer.from(await res.arrayBuffer()));
+    console.log(`downloaded plus-jakarta-sans-${weight}.ttf`);
+  }
+}
+
 console.log('Selesai: font Plus Jakarta Sans lokal siap di public/fonts/');
