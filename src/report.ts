@@ -76,12 +76,11 @@ export function reportPeriodLabel(from: string, to: string): string {
   return `${fmtDate(from)} – ${fmtDate(to)}`;
 }
 
-export type ReportPreset = 'bulan-ini' | 'bulan-lalu' | '3-bulan' | 'tahun-ini' | 'semua';
+export type ReportPreset = 'bulan-ini' | 'bulan-lalu' | '3-bulan' | 'semua';
 export const REPORT_PRESETS: { id: ReportPreset; label: string }[] = [
   { id: 'bulan-ini', label: 'Bulan ini' },
   { id: 'bulan-lalu', label: 'Bulan lalu' },
   { id: '3-bulan', label: '3 bulan terakhir' },
-  { id: 'tahun-ini', label: 'Tahun ini' },
   { id: 'semua', label: 'Semua' },
 ];
 
@@ -95,7 +94,6 @@ export function presetRange(preset: ReportPreset, state: NotiaState, ref = new D
     case 'bulan-ini': return { from: monthStart(y, m), to: monthEnd(y, m) };
     case 'bulan-lalu': return { from: monthStart(y, m - 1), to: monthEnd(y, m - 1) };
     case '3-bulan': return { from: monthStart(y, m - 2), to: monthEnd(y, m) };
-    case 'tahun-ini': return { from: `${y}-01-01`, to: `${y}-12-31` };
     case 'semua': {
       const dates = state.transactions.map((t) => t.date).sort();
       if (!dates.length) { const t = todayISO(); return { from: t, to: t }; }
