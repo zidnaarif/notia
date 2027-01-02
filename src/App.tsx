@@ -166,8 +166,12 @@ export default function App() {
     })();
   }, [state.dark]);
   // Sambungkan ulang Google otomatis saat aplikasi dibuka, bila pengguna
-  // belum Keluar (currentEmail tersimpan). Senyap tanpa pemilih akun;
-  // setelah Keluar currentEmail kosong sehingga tidak menyambung lagi.
+  // belum Keluar (currentEmail tersimpan permanen di perangkat).
+  // Senyap total tanpa popup: token akses yang sudah kedaluwarsa karena
+  // lama tidak dibuka diganti token baru lewat otorisasi yang sudah
+  // pernah disetujui; bila itu mustahil, statusnya "belum tersambung"
+  // di halaman Google Sheets dan pengguna menekan tombol Login sendiri.
+  // Setelah Keluar currentEmail kosong sehingga tidak menyambung lagi.
   useEffect(() => {
     if (reconnectTried.current) return;
     const email = state.sheets.currentEmail;
@@ -1175,7 +1179,7 @@ function Settings({ state, update, setState, setToast, go, back }: {
       </div>
       <div className="brand-card">
         <NotiaLogo size={36} light />
-        <div><Wordmark dark height={25} /><div className="tagline light">Notia v1.0.15 • Catat pemasukan &amp; pengeluaran harian</div></div>
+        <div><Wordmark dark height={25} /><div className="tagline light">Notia v1.0.16 • Catat pemasukan &amp; pengeluaran harian</div></div>
       </div>
       <p className="muted note">Scan nota bekerja di perangkat (OCR lokal). Sinkron Google Sheets bersifat opsional — login dengan akun Google mana pun lewat menu Google Sheets.</p>
     </>
