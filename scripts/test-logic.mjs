@@ -550,6 +550,10 @@ check('laporan: rentang panjang dikelompokkan per bulan, anggaran dikali bulan',
   assert.equal(r.budgets.find((b) => b.name === 'Belanja').budget, 2800000);
   const preset = presetRange('bulan-lalu', contohJanuari(), new Date(2027, 1, 15));
   assert.deepEqual(preset, { from: '2027-01-01', to: '2027-01-31' });
+  assert.deepEqual(presetRange('bulan-ini', contohJanuari(), new Date(2027, 1, 15)),
+    { from: '2027-02-01', to: '2027-02-28' });
+  assert.deepEqual(presetRange('3-bulan', contohJanuari(), new Date(2027, 1, 15)),
+    { from: '2026-12-01', to: '2027-02-28' });
   const semua = presetRange('semua', contohJanuari(), new Date(2027, 1, 15));
   assert.equal(semua.from, '2027-01-01');
 });
