@@ -1,7 +1,7 @@
 {
   "name": "notia",
   "private": true,
-  "version": "1.0.17",
+  "version": "1.0.18",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -24,6 +24,7 @@
     "@capacitor/share": "^9.0.3",
     "@capacitor/status-bar": "^9.0.4",
     "@capgo/capacitor-social-login": "^9.0.4",
+    "jspdf": "^4.2.1",
     "lucide-react": "^1.98.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
