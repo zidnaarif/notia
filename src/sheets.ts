@@ -87,6 +87,27 @@ export function shouldAutoReconnect(opts: {
     && !opts.hasToken;
 }
 
+/**
+ * Keputusan hasil penyambungan ulang SENYAP saat aplikasi dibuka.
+ * Tidak ada jalur yang menampilkan popup: token senyap dipakai bila
+ * ada; selain itu token sesi tersimpan dipakai bila masih ada; selain
+ * itu statusnya "belum tersambung" dan pengguna menekan tombol Login
+ * sendiri bila ingin menyambung (popup hanya dari aksi eksplisit itu).
+ */
+export type ReconnectDecision =
+  | { action: 'use-silent-token'; token: string }
+  | { action: 'use-stored-token'; token: string }
+  | { action: 'needs-login' };
+
+export function decideReconnect(opts: {
+  silentToken?: string | null;
+  storedToken?: string | null;
+}): ReconnectDecision {
+  if (opts.silentToken) return { action: 'use-silent-token', token: opts.silentToken };
+  if (opts.storedToken) return { action: 'use-stored-token', token: opts.storedToken };
+  return { action: 'needs-login' };
+}
+
 export function withAccountConfig(
   state: NotiaState, config: SheetsAccountConfig,
 ): NotiaState {
