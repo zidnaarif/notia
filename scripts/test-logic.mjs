@@ -46,6 +46,47 @@ check('parser nota: gambar bukan nota ditolak tanpa karangan nominal', () => {
   assert.equal(r.total, undefined);
 });
 
+check('parser nota: OCR foto asli ber-bayangan (Sraung Coffee, kata kunci salah baca)', () => {
+  // Teks persis hasil OCR varian adaptive-threshold atas foto nota asli user.
+  const text = `po
+fo ee Toe,
+a eto
+Bo Sraung Coffee re
+K3 oi, aantaran 1 No. Ja, Banjara, Kec, Kota, Kota p - |
+15 racirt, Jawa fimut, Kota Kediri, Jawa Timur, 64
+Ne, 129 Na
+Kan 08152952124 Tg
+aa Queue Ho:41 aa 7 .
+ra 4 a . 7 weer votes steers reese
+tj Tas 2926 11:26
+Dika 2 sept Number BAADWH
+2-4 Oder ID ATHOO4|
+wa 5.1) dame kak arif
+Tg > Itacted By Sraung Coffee
+2 1. Dine in
+hog Jt Day xl Rp 28.000
+LP Satotal - Rp 28.000
+ia T-tet Rp 28.000 ,
+Yea Rp 28.000
+W Sraunayuntice
+Yu 1 tes | | vo eee
+a geword Mifi : fullaravica`;
+  const r = parseReceiptText(text, ['Makan & Minum', 'Belanja']);
+  assert.equal(r.isReceipt, true);
+  assert.equal(r.total, 28000);
+  assert.match(r.merchant, /Sraung Coffee/);
+  assert.equal(r.categoryName, 'Makan & Minum');
+});
+check('parser nota: tanggal 31 Des 2026 dan 31 Dec 2026', () => {
+  assert.equal(parseReceiptText('Sraung Coffee\n31 Des 2026 11:26\nTotal Rp 28.000').dateISO, '2026-12-31');
+  assert.equal(parseReceiptText('Sraung Coffee\n31 Dec 2026 11:26\nTotal Rp 28.000').dateISO, '2026-12-31');
+});
+check('parser nota: hanya subtotal terbaca jadi perkiraan total + peringatan', () => {
+  const r = parseReceiptText('Kedai Kopi\nSubtotal Rp 28.000', ['Makan & Minum']);
+  assert.equal(r.total, 28000);
+  assert.ok(r.warnings.some((w) => /Subtotal/.test(w)));
+});
+
 // ---------- Payload & parser Sheets ----------
 function sampleState() {
   const s = defaultState();
