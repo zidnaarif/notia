@@ -145,12 +145,13 @@ export function buildSheetsPayload(state: NotiaState): SheetValues {
       ...state.accounts.map((a) => [a.name, String(accountBalance(state, a.id))]),
     ],
     Transaksi: [
-      ['ID', 'Tanggal', 'Jenis', 'Kategori', 'Akun', 'Akun Tujuan', 'Nominal', 'Catatan'],
+      ['ID', 'Tanggal', 'Jenis', 'Kategori', 'Akun', 'Akun Tujuan', 'Nominal', 'Catatan', 'Dibuat Pada'],
       ...[...state.transactions]
         .sort((a, b) => a.date.localeCompare(b.date))
         .map((t) => [
           t.id, fmtDate(t.date), TX_LABEL[t.type], catName(t.categoryId),
           accName(t.accountId), accName(t.toAccountId), String(t.amount), t.note,
+          t.createdAt ? new Date(t.createdAt).toISOString() : '',
         ]),
     ],
     Akun: [
@@ -309,7 +310,8 @@ export function parseSheetsData(sheets: SheetValues): ParsedSheets {
   };
 
   const transactions: Tx[] = [];
-  rowsByHeader(sheets['Transaksi']).forEach((row, i) => {
+  const txRows = rowsByHeader(sheets['Transaksi']);
+  txRows.forEach((row, i) => {
     const type = TX_FROM_LABEL[(row['jenis'] ?? '').toLowerCase()];
     const amount = parseSheetAmount(row['nominal']);
     const date = parseSheetDate(row['tanggal']);
@@ -317,8 +319,16 @@ export function parseSheetsData(sheets: SheetValues): ParsedSheets {
     if (!amount) { invalid.push({ sheet: 'Transaksi', row: i + 2, reason: 'Nominal kosong/tidak valid' }); return; }
     if (!date) { invalid.push({ sheet: 'Transaksi', row: i + 2, reason: `Tanggal "${row['tanggal']}" tidak valid` }); return; }
     if (!row['akun']) { invalid.push({ sheet: 'Transaksi', row: i + 2, reason: 'Akun kosong' }); return; }
+    const createdRaw = row['dibuat pada'] ?? row['createdat'] ?? row['created_at'];
+    const createdParsed = createdRaw ? Date.parse(createdRaw) : NaN;
     transactions.push({
       id: row['id'] || uid(), type, amount, date,
+      // Sheet lama belum punya kolom Dibuat Pada: urutan baris adalah
+      // proksi urutan pencatatan (payload ditulis kronologis tanggal),
+      // beri timestamp turunan berurutan agar urutan tidak teracak.
+      createdAt: Number.isFinite(createdParsed) && createdParsed > 0
+        ? createdParsed
+        : Date.now() - (txRows.length - i) * 1000,
       categoryId: (type === 'in' || type === 'out') && row['kategori']
         ? ensureCategory(row['kategori'], type).id : undefined,
       accountId: ensureAccount(row['akun']).id,
